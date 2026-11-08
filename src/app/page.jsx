@@ -167,14 +167,13 @@ export default function LandingPage() {
               <div className="absolute -top-24 -right-24 w-48 h-48 bg-blue-400/30 blur-[80px] rounded-full" />
               
               <div className="flex justify-between items-start mb-8">
-                <h3 className="text-xs tracking-[0.3em] text-blue-300 font-semibold">You don´t know us, we understand. So...</h3>
-                <h3 className="text-xs font-black tracking-[0.3em] text-blue-300 uppercase">Launch Offer Only for New Users</h3>
+                <h3 className="text-xs font-black tracking-[0.3em] text-blue-300 uppercase">Launch Offer for New Users</h3>
                 <span className="bg-blue-500 text-[10px] font-black px-3 py-1 rounded-full text-white tracking-tighter">BEST VALUE</span>
               </div>
 
               <div className="flex items-baseline gap-2 text-white">
-                <span className="text-6xl font-black tracking-tighter">Only $199</span>
-                <span className="text-xl font-bold opacity-40">/FIRST SIX MONTHS FOR NEW USERS</span>
+                <span className="text-6xl font-black tracking-tighter">$199</span>
+                <span className="text-xl font-bold opacity-40">/FIRST SIX MONTHS</span>
               </div>
 
               <div className="mt-10 space-y-5">
