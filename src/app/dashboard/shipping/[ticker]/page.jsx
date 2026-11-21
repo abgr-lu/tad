@@ -25,6 +25,16 @@ function formatShortQuarter(qStr) {
   return qStr;
 }
 
+// Formatea precios y métricas por acción según la moneda de cotización (USD, NOK, EUR, GBP, etc.)
+function formatSharePrice(val, currencyCode = "USD") {
+  const num = Number(val) || 0;
+  const code = String(currencyCode || "USD").trim().toUpperCase();
+  if (code === "USD") return `$${num.toFixed(2)}`;
+  if (code === "EUR" || code === "EURO") return `€${num.toFixed(2)}`;
+  if (code === "GBP") return `£${num.toFixed(2)}`;
+  return `${code} ${num.toFixed(2)}`;
+}
+
 // Devuelve el límite máximo del deslizador interactivo según el tipo de buque
 function getVesselMaxTce(vessel) {
   const normalized = String(vessel.type || "").toLowerCase();
@@ -85,6 +95,9 @@ export default function ShippingCompanyDetailPage() {
 
   const quarters = company?.quarters || [];
   const firstQuarterShort = formatShortQuarter(quarters[0]);
+  const stockCurrency = String(company?.currency || "USD").trim().toUpperCase();
+  const isNonUsd = stockCurrency !== "USD";
+  const fxRate = isNonUsd && Number(company?.fxRate) > 0 ? Number(company.fxRate) : 1;
 
   const handleTceChange = (quarter, vesselType, newRate) => {
     setTceByQuarter((prev) => ({
@@ -102,7 +115,9 @@ export default function ShippingCompanyDetailPage() {
     }
   };
 
-  const marketCap = company ? company.sharePrice * company.dilutedShares : 0;
+  // Precio en USD para calcular el Market Cap en USD (consistente con EBITDA, Net Income y FCF en USD)
+  const sharePriceUsd = company ? company.sharePrice / fxRate : 0;
+  const marketCapUsd = company ? sharePriceUsd * company.dilutedShares : 0;
 
   // MOTOR FINANCIERO TRIMESTRE A TRIMESTRE
   const modelResults = useMemo(() => {
@@ -122,11 +137,11 @@ export default function ShippingCompanyDetailPage() {
     let ntmCapex = 0;
     let ntmDebtRepaid = 0;
     let ntmFcf = 0;
-    let ntmDividendsDeclaredPerShare = 0;
-    let ntmDividendsPaidTotal = 0;
+    let ntmDividendsDeclaredPerShareLocal = 0;
+    let ntmDividendsPaidTotalUsd = 0;
     let rollingDebt = company.totalDebt;
     let rollingCash = company.cashAndEquivalents;
-    let prevQuarterDividendPerShare = company.dividendQ0 || 0;
+    let prevQuarterDividendPerShareUsd = company.dividendQ0 || 0;
     const dbPolicy = (company.dividendPolicy || "fixed").toLowerCase();
     const dbRatio = Number(company.dividendPayoutRatio) || 0;
     const otherRevenuesQ = Number(company.otherRevenues) || 0;
@@ -144,48 +159,57 @@ export default function ShippingCompanyDetailPage() {
       const ebitda = totalQuarterRevenue - company.generalExpensesQ;
       const ebit = ebitda - company.daQ;
       const netIncome = ebit - company.interestQ - company.taxesQ;
-      const eps = company.dilutedShares > 0 ? netIncome / company.dilutedShares : 0;
+      const epsUsd = company.dilutedShares > 0 ? netIncome / company.dilutedShares : 0;
       const ocf = netIncome + company.daQ;
-      const ocfPerShare = company.dilutedShares > 0 ? ocf / company.dilutedShares : 0;
+      const ocfPerShareUsd = company.dilutedShares > 0 ? ocf / company.dilutedShares : 0;
       const qCapex = company.capexByQuarter?.[q] || 0;
       const qDebtRepaid = company.debtRepaidByQuarter?.[q] || 0;
       const fcf = ocf - qCapex;
-      const fcfPerShare = company.dilutedShares > 0 ? fcf / company.dilutedShares : 0;
+      const fcfPerShareUsd = company.dilutedShares > 0 ? fcf / company.dilutedShares : 0;
 
-      let declaredDividendPerShare = 0;
+      // Dividendo declarado en USD (derivado de los estados financieros en USD)
+      let declaredDividendPerShareUsd = 0;
       if (dbPolicy === "payout_eps") {
-        declaredDividendPerShare = Math.max(0, eps * dbRatio);
+        declaredDividendPerShareUsd = Math.max(0, epsUsd * dbRatio);
       } else if (dbPolicy === "payout_ocf") {
-        declaredDividendPerShare = Math.max(0, ocfPerShare * dbRatio);
+        declaredDividendPerShareUsd = Math.max(0, ocfPerShareUsd * dbRatio);
       } else if (dbPolicy === "payout_fcf") {
-        declaredDividendPerShare = Math.max(0, fcfPerShare * dbRatio);
+        declaredDividendPerShareUsd = Math.max(0, fcfPerShareUsd * dbRatio);
       } else {
-        declaredDividendPerShare = company.fixedDividendsByQuarter?.[q] || 0;
+        declaredDividendPerShareUsd = company.fixedDividendsByQuarter?.[q] || 0;
       }
 
-      const paidDividendPerShare = prevQuarterDividendPerShare;
-      const paidDividendTotal = paidDividendPerShare * company.dilutedShares;
+      // Convertido a moneda local de la acción para visualización y Dividend Yield
+      const declaredDividendPerShareLocal = declaredDividendPerShareUsd * fxRate;
+
+      const paidDividendPerShareUsd = prevQuarterDividendPerShareUsd;
+      const paidDividendTotalUsd = paidDividendPerShareUsd * company.dilutedShares;
       const endDebt = Math.max(0, rollingDebt - qDebtRepaid);
       rollingDebt = endDebt;
       const endCash =
-        rollingCash + netIncome + company.daQ - qCapex - qDebtRepaid - paidDividendTotal;
+        rollingCash + netIncome + company.daQ - qCapex - qDebtRepaid - paidDividendTotalUsd;
       rollingCash = endCash;
-      prevQuarterDividendPerShare = declaredDividendPerShare;
+      prevQuarterDividendPerShareUsd = declaredDividendPerShareUsd;
 
-      // Fleet Value manual del trimestre × coeficiente de descuento
+      // Fleet Value manual del trimestre × coeficiente de descuento (en USD)
       const baseFleetValueQ =
         company.fleetValueByQuarter?.[q] ?? company.fleetValue ?? 0;
       const adjustedFleetValue =
         baseFleetValueQ * (company.fleetAdjCoefficient ?? 1);
 
-      const netAssets =
+      const netAssetsUsd =
         adjustedFleetValue -
         endDebt +
         endCash +
         company.workingCapital +
         company.scrubbersValue;
-      const navPerShare = company.dilutedShares > 0 ? netAssets / company.dilutedShares : 0;
-      const priceToNav = navPerShare > 0 ? company.sharePrice / navPerShare : null;
+
+      // NAV por acción en USD y convertido a moneda local de la acción (EUR, NOK, etc.)
+      const navPerShareUsd =
+        company.dilutedShares > 0 ? netAssetsUsd / company.dilutedShares : 0;
+      const navPerShareLocal = navPerShareUsd * fxRate;
+      const priceToNav =
+        navPerShareLocal > 0 ? company.sharePrice / navPerShareLocal : null;
 
       byQuarter[q] = {
         quarterRevenue,
@@ -193,21 +217,21 @@ export default function ShippingCompanyDetailPage() {
         ebitda,
         ebit,
         netIncome,
-        eps,
+        epsUsd,
         ocf,
-        ocfPerShare,
+        ocfPerShareUsd,
         qCapex,
         qDebtRepaid,
         fcf,
-        fcfPerShare,
-        declaredDividendPerShare,
-        paidDividendPerShare,
-        paidDividendTotal,
+        fcfPerShareUsd,
+        declaredDividendPerShare: declaredDividendPerShareLocal,
+        paidDividendPerShareUsd,
+        paidDividendTotalUsd,
         endDebt,
         endCash,
         adjustedFleetValue,
-        netAssets,
-        navPerShare,
+        netAssets: netAssetsUsd,
+        navPerShare: navPerShareLocal,
         priceToNav,
       };
 
@@ -223,21 +247,23 @@ export default function ShippingCompanyDetailPage() {
       ntmCapex += qCapex;
       ntmDebtRepaid += qDebtRepaid;
       ntmFcf += fcf;
-      ntmDividendsDeclaredPerShare += declaredDividendPerShare;
-      ntmDividendsPaidTotal += paidDividendTotal;
+      ntmDividendsDeclaredPerShareLocal += declaredDividendPerShareLocal;
+      ntmDividendsPaidTotalUsd += paidDividendTotalUsd;
     });
 
-    // NTM Enterprise Value proyectado tras los 4 trimestres (usando rollingDebt y rollingCash finales)
-    const ntmEnterpriseValue = marketCap + rollingDebt - rollingCash;
+    // NTM Enterprise Value en USD (usando Market Cap en USD + rollingDebt - rollingCash)
+    const ntmEnterpriseValueUsd = marketCapUsd + rollingDebt - rollingCash;
 
-    const ntmEps = company.dilutedShares > 0 ? ntmNetIncome / company.dilutedShares : 0;
-    const ntmOcfPerShare = company.dilutedShares > 0 ? ntmOcf / company.dilutedShares : 0;
-    const ntmFcfPerShare = company.dilutedShares > 0 ? ntmFcf / company.dilutedShares : 0;
-    const ntmAdjPer = ntmNetIncome > 0 ? marketCap / ntmNetIncome : null;
-    const ntmAdjEvEbitda = ntmEbitda > 0 ? ntmEnterpriseValue / ntmEbitda : null;
-    const ntmAdjPFcf = ntmFcf > 0 ? marketCap / ntmFcf : null;
+    const ntmEpsUsd = company.dilutedShares > 0 ? ntmNetIncome / company.dilutedShares : 0;
+    const ntmOcfPerShareUsd = company.dilutedShares > 0 ? ntmOcf / company.dilutedShares : 0;
+    const ntmFcfPerShareUsd = company.dilutedShares > 0 ? ntmFcf / company.dilutedShares : 0;
+    const ntmAdjPer = ntmNetIncome > 0 ? marketCapUsd / ntmNetIncome : null;
+    const ntmAdjEvEbitda = ntmEbitda > 0 ? ntmEnterpriseValueUsd / ntmEbitda : null;
+    const ntmAdjPFcf = ntmFcf > 0 ? marketCapUsd / ntmFcf : null;
     const ntmDividendYieldPct =
-      company.sharePrice > 0 ? (ntmDividendsDeclaredPerShare / company.sharePrice) * 100 : 0;
+      company.sharePrice > 0
+        ? (ntmDividendsDeclaredPerShareLocal / company.sharePrice) * 100
+        : 0;
     const lastQ = byQuarter[quarters[quarters.length - 1]] || {};
 
     return {
@@ -251,17 +277,17 @@ export default function ShippingCompanyDetailPage() {
         ntmInterest,
         ntmTaxes,
         ntmNetIncome,
-        ntmEps,
+        ntmEpsUsd,
         ntmOcf,
-        ntmOcfPerShare,
+        ntmOcfPerShareUsd,
         ntmCapex,
         ntmDebtRepaid,
         ntmFcf,
-        ntmFcfPerShare,
-        ntmDividendsDeclaredPerShare,
-        ntmDividendsPaidTotal,
+        ntmFcfPerShareUsd,
+        ntmDividendsDeclaredPerShare: ntmDividendsDeclaredPerShareLocal,
+        ntmDividendsPaidTotalUsd,
         ntmDividendYieldPct,
-        ntmEnterpriseValue,
+        ntmEnterpriseValueUsd,
         ntmAdjPer,
         ntmAdjEvEbitda,
         ntmAdjPFcf,
@@ -273,7 +299,7 @@ export default function ShippingCompanyDetailPage() {
         endCash: rollingCash,
       },
     };
-  }, [company, quarters, tceByQuarter, marketCap]);
+  }, [company, quarters, tceByQuarter, marketCapUsd, fxRate]);
 
   const formatMillions = (val) => {
     const millions = (val || 0) / 1e6;
@@ -351,19 +377,29 @@ export default function ShippingCompanyDetailPage() {
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto animate-fade-in pb-10">
-      {/* HEADER */}
+      {/* HEADER: SOLO NOMBRE Y TICKER + AVISO FX SI LA MONEDA NO ES USD */}
       <div className="bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-blue-600 dark:text-blue-400 block mb-1">
             Interactive Shipping Valuation Model — {company.segment}
           </span>
           <h1 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white uppercase italic">
-            {company.name} ({company.exchange}: {company.ticker})
+            {company.name} ({company.ticker})
           </h1>
+          {isNonUsd && (
+            <div className="mt-2 inline-flex items-center gap-2 px-2.5 py-1 rounded-md bg-amber-500/10 border border-amber-500/25 text-amber-700 dark:text-amber-300 text-[11px] font-semibold">
+              <span>
+                FX Rate Applied: <strong className="font-mono">1 USD = {fxRate.toFixed(4)} {stockCurrency}</strong>
+              </span>
+              <span className="text-[10px] opacity-80">
+                (Financials in USD • Share metrics in {stockCurrency})
+              </span>
+            </div>
+          )}
         </div>
         <Link
           href="/dashboard/shipping"
-          className="text-xs font-bold text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-white uppercase tracking-wider transition-colors"
+          className="text-xs font-bold text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-white uppercase tracking-wider transition-colors shrink-0"
         >
           ← Back to Shipping Directory
         </Link>
@@ -373,11 +409,11 @@ export default function ShippingCompanyDetailPage() {
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
         <KpiCard
           label="Share Price:"
-          value={`$${company.sharePrice.toFixed(2)}`}
+          value={formatSharePrice(company.sharePrice, stockCurrency)}
         />
         <KpiCard
           label={`${firstQuarterShort} NAV/Share:`}
-          value={`$${currentQMetrics.navPerShare.toFixed(2)}`}
+          value={formatSharePrice(currentQMetrics.navPerShare, stockCurrency)}
         />
         <KpiCard
           label={`${firstQuarterShort} P/NAV:`}
@@ -606,33 +642,36 @@ export default function ShippingCompanyDetailPage() {
                 </td>
               </tr>
 
-              {/* 1. NAV per Diluted Share ($) -> En blanco y negrita */}
+              {/* 1. NAV per Diluted Share -> En blanco y negrita en moneda local */}
               <tr className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors font-bold text-slate-900 dark:text-white">
                 <td className="py-2.5 px-3 sm:px-4 font-sans font-bold text-slate-900 dark:text-white">
-                  NAV per Diluted Share ($)
+                  NAV per Diluted Share ({stockCurrency})
                 </td>
                 {quarters.map((q) => (
                   <td key={q} className="py-2.5 px-2 text-right font-bold text-slate-900 dark:text-white">
-                    ${(modelResults.byQuarter[q]?.navPerShare || 0).toFixed(2)}
+                    {formatSharePrice(modelResults.byQuarter[q]?.navPerShare || 0, stockCurrency)}
                   </td>
                 ))}
                 <td className="py-2.5 px-3 text-right font-bold bg-blue-50/30 dark:bg-blue-950/15 text-slate-900 dark:text-white">
-                  ${modelResults.ntm.endNavPerShare.toFixed(2)}
+                  {formatSharePrice(modelResults.ntm.endNavPerShare, stockCurrency)}
                 </td>
               </tr>
 
-              {/* 2. Projected Dividend / Share ($) -> Justo después de NAV per Diluted Share, en blanco y negrita */}
+              {/* 2. Projected Dividend / Share -> En blanco y negrita en moneda local */}
               <tr className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors font-bold text-slate-900 dark:text-white">
                 <td className="py-2.5 px-3 sm:px-4 font-sans font-bold text-slate-900 dark:text-white">
-                  Projected Dividend / Share ($)
+                  Projected Dividend / Share ({stockCurrency})
                 </td>
                 {quarters.map((q) => (
                   <td key={q} className="py-2.5 px-2 text-right font-bold text-slate-900 dark:text-white">
-                    ${(modelResults.byQuarter[q]?.declaredDividendPerShare || 0).toFixed(2)}
+                    {formatSharePrice(
+                      modelResults.byQuarter[q]?.declaredDividendPerShare || 0,
+                      stockCurrency
+                    )}
                   </td>
                 ))}
                 <td className="py-2.5 px-3 text-right font-bold bg-blue-50/30 dark:bg-blue-950/15 text-slate-900 dark:text-white">
-                  ${modelResults.ntm.ntmDividendsDeclaredPerShare.toFixed(2)}
+                  {formatSharePrice(modelResults.ntm.ntmDividendsDeclaredPerShare, stockCurrency)}
                 </td>
               </tr>
 

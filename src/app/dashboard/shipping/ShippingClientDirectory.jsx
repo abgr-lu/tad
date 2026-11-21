@@ -1,13 +1,54 @@
 // src/app/dashboard/shipping/ShippingClientDirectory.jsx
 "use client";
-
 import React, { useState, useMemo } from "react";
 import Link from "next/link";
+
+// Formatea el precio por acción según la moneda de cotización (USD, NOK, EUR, GBP, etc.)
+function formatSharePrice(val, currencyCode = "USD") {
+  const num = Number(val) || 0;
+  const code = String(currencyCode || "USD").trim().toUpperCase();
+  if (code === "USD") return `$${num.toFixed(2)}`;
+  if (code === "EUR" || code === "EURO") return `€${num.toFixed(2)}`;
+  if (code === "GBP") return `£${num.toFixed(2)}`;
+  return `${code} ${num.toFixed(2)}`;
+}
+
+// Convierte nombres en mayúsculas a formato título elegante (ej. "D'AMICO INTERNATIONAL" -> "D'Amico International")
+function formatCompanyName(rawName = "") {
+  const cleaned = String(rawName || "")
+    .replace(/\uFFFD/g, "'")
+    .replace(/[\u2018\u2019\u00B4`]/g, "'")
+    .trim();
+
+  if (!cleaned) return "";
+
+  const ACRONYMS = new Set(["INC.", "INC", "PLC", "ASA", "AS", "LTD.", "LTD", "LP", "LLC", "NV", "SA", "AG"]);
+
+  return cleaned
+    .split(/\s+/)
+    .map((word) => {
+      const upperWord = word.toUpperCase();
+      if (ACRONYMS.has(upperWord)) return upperWord;
+
+      // Manejo de nombres con apóstrofo como D'AMICO -> D'Amico
+      if (word.includes("'")) {
+        return word
+          .split("'")
+          .map((part) =>
+            part ? part.charAt(0).toUpperCase() + part.slice(1).toLowerCase() : ""
+          )
+          .join("'");
+      }
+
+      return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+    })
+    .join(" ");
+}
 
 export default function ShippingClientDirectory({ initialCompanies = [] }) {
   const [searchQuery, setSearchQuery] = useState("");
 
-  // Filtrado reactivo en tiempo real por ticker, nombre o segmento
+  // Filtrado reactivo en tiempo real por ticker, nombre, segmento o moneda
   const filteredCompanies = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return initialCompanies;
@@ -15,7 +56,8 @@ export default function ShippingClientDirectory({ initialCompanies = [] }) {
       (c) =>
         (c.name && c.name.toLowerCase().includes(q)) ||
         (c.ticker && c.ticker.toLowerCase().includes(q)) ||
-        (c.segment && c.segment.toLowerCase().includes(q))
+        (c.segment && c.segment.toLowerCase().includes(q)) ||
+        (c.currency && c.currency.toLowerCase().includes(q))
     );
   }, [initialCompanies, searchQuery]);
 
@@ -42,7 +84,7 @@ export default function ShippingClientDirectory({ initialCompanies = [] }) {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search by name or ticker..."
+              placeholder="Search by name, ticker or currency..."
               className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-4 py-2.5 text-xs sm:text-sm text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-blue-500 transition-colors"
             />
             {searchQuery && (
@@ -67,6 +109,9 @@ export default function ShippingClientDirectory({ initialCompanies = [] }) {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
           {filteredCompanies.map((company) => {
             const tickerUpper = String(company.ticker).toUpperCase();
+            const stockCurrency = String(company.currency || "USD").trim().toUpperCase();
+            const displayName = formatCompanyName(company.name);
+
             return (
               <Link
                 key={tickerUpper}
@@ -84,26 +129,21 @@ export default function ShippingClientDirectory({ initialCompanies = [] }) {
                       </span>
                     )}
                   </div>
-
                   <h2 className="text-base font-bold text-slate-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors tracking-tight line-clamp-2">
-                    {company.name}
+                    {displayName}
                   </h2>
-
-                  <p className="text-[11px] text-slate-400 font-medium mt-1">
-                    Listed on {company.exchange || "NYSE"}
-                  </p>
                 </div>
 
+                {/* RAYITA HORIZONTAL + PRECIO CON SU MONEDA */}
                 <div className="pt-6 mt-6 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between">
                   <div>
                     <span className="block text-[10px] uppercase font-bold text-slate-400">
                       Share Price
                     </span>
-                    <span className="text-sm font-black font-mono text-slate-900 dark:text-white">
-                      ${Number(company.share_price || 0).toFixed(2)}
+                    <span className="text-sm font-black font-mono text-slate-900 dark:text-white tabular-nums">
+                      {formatSharePrice(company.share_price, stockCurrency)}
                     </span>
                   </div>
-
                   <span className="inline-flex items-center gap-1 text-xs font-bold text-blue-600 dark:text-blue-400 group-hover:translate-x-1 transition-transform">
                     Open Model &rarr;
                   </span>

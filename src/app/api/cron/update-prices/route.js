@@ -13,10 +13,20 @@ const EXCLUDED_TICKERS = new Set([
   "CAPT.OL",
 ]);
 
+// Pares de divisas respecto al USD (1 USD = X Moneda)
+const FX_PAIRS_MAP = {
+  USDEUR: "EUR",
+  USDNOK: "NOK",
+  USDGBP: "GBP",
+  USDCAD: "CAD",
+  USDSEK: "SEK",
+  USDDKK: "DKK",
+};
+
 /**
  * Comprueba si el mercado de EE. UU. (NYSE / NASDAQ) está abierto
  * en horario oficial de Nueva York (America/New_York):
- * Lunes a Viernes, de 09:30 a 16:15 ET (incluye 15 min de margen tras el cierre para capturar el último precio).
+ * Lunes a Viernes, de 09:30 a 16:15 ET.
  */
 function getUsMarketStatus() {
   const now = new Date();
@@ -32,17 +42,15 @@ function getUsMarketStatus() {
   const weekday = parts.find((p) => p.type === "weekday")?.value || "";
   const hour = Number(parts.find((p) => p.type === "hour")?.value || 0);
   const minute = Number(parts.find((p) => p.type === "minute")?.value || 0);
-
   const nyTimeFormatted = `${weekday} ${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")} ET`;
 
-  // Fin de semana cerrado
   if (weekday === "Sat" || weekday === "Sun") {
     return { isOpen: false, nyTime: nyTimeFormatted, reason: "Fin de semana (mercado cerrado)" };
   }
 
   const totalMinutes = hour * 60 + minute;
   const openMinutes = 9 * 60 + 30;   // 09:30 ET
-  const closeMinutes = 16 * 60 + 15; // 16:15 ET (margen de 15 min post-cierre)
+  const closeMinutes = 16 * 60 + 15; // 16:15 ET
 
   if (totalMinutes < openMinutes || totalMinutes > closeMinutes) {
     return {
@@ -55,9 +63,6 @@ function getUsMarketStatus() {
   return { isOpen: true, nyTime: nyTimeFormatted, reason: "Mercado abierto" };
 }
 
-/**
- * Divide un array en lotes de tamaño máximo (Marketstack admite hasta 100 símbolos por llamada)
- */
 function chunkArray(array, size) {
   const chunks = [];
   for (let i = 0; i < array.length; i += size) {
@@ -83,7 +88,7 @@ export async function GET(request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    // 2. Comprobación estricta de horario de mercado americano para ahorrar créditos
+    // 2. Comprobación de horario de mercado americano
     const marketStatus = getUsMarketStatus();
     if (!marketStatus.isOpen && !forceRun) {
       return NextResponse.json({
@@ -107,56 +112,41 @@ export async function GET(request) {
     const dbRes = await query(`SELECT * FROM shipping_company_financials`);
     const rows = dbRes.rows || [];
 
-    if (rows.length === 0) {
-      return NextResponse.json({
-        ok: true,
-        creditsUsed: 0,
-        message: "No hay empresas registradas en shipping_company_financials",
-        updatedCount: 0,
-      });
-    }
+    const symbolColumn =
+      rows.length > 0 && Object.prototype.hasOwnProperty.call(rows[0], "ticker")
+        ? "ticker"
+        : "ticket";
 
-    const symbolColumn = Object.prototype.hasOwnProperty.call(rows[0], "ticker")
-      ? "ticker"
-      : "ticket";
-
-    // Filtramos solo las acciones de EE. UU. (excluyendo Milán, Oslo y la lista manual)
+    // Filtramos solo las acciones que cotizan en USD (excluyendo EUR, NOK, etc. y la lista manual)
     const usRows = rows.filter((row) => {
       const rawSymbol = String(row[symbolColumn] || "").trim().toUpperCase();
-      const rawExchange = String(row.exchange || "").trim().toUpperCase();
-
+      const rawCurrency = String(row.currency || "USD").trim().toUpperCase();
       if (!rawSymbol) return false;
       if (EXCLUDED_TICKERS.has(rawSymbol)) return false;
       if (rawSymbol.includes(".") || rawSymbol.includes(":")) return false;
-      if (rawExchange.includes("MIL") || rawExchange.includes("OSL") || rawExchange === "OB") {
-        return false;
-      }
+      if (rawCurrency !== "USD") return false;
       return true;
     });
 
-    const uniqueSymbols = [
+    const uniqueStockSymbols = [
       ...new Set(usRows.map((r) => String(r[symbolColumn]).trim().toUpperCase())),
     ];
+    const fxSymbols = Object.keys(FX_PAIRS_MAP);
 
-    if (uniqueSymbols.length === 0) {
-      return NextResponse.json({
-        ok: true,
-        creditsUsed: 0,
-        message: "No hay tickers de EE. UU. pendientes de actualizar",
-        updatedCount: 0,
-      });
-    }
+    // Combinamos acciones USD + pares FX en el mismo lote (0 créditos extra hasta 100 símbolos)
+    const allSymbolsToQuery = [...uniqueStockSymbols, ...fxSymbols];
+    const symbolBatches = chunkArray(allSymbolsToQuery, 100);
 
-    // 4. Llamadas agrupadas en lotes de hasta 100 símbolos (1 crédito por cada 100 acciones)
-    const symbolBatches = chunkArray(uniqueSymbols, 100);
     const priceMap = {};
+    const fxRateMap = {};
     let creditsUsed = 0;
 
+    // 4. Llamadas agrupadas a Marketstack
     for (const batch of symbolBatches) {
       const symbolsParam = encodeURIComponent(batch.join(","));
       const intradayUrl = `https://api.marketstack.com/v1/intraday/latest?access_key=${apiKey}&symbols=${symbolsParam}`;
-
       creditsUsed += 1;
+
       const msRes = await fetch(intradayUrl, { cache: "no-store" });
       const msJson = await msRes.json();
 
@@ -174,16 +164,20 @@ export async function GET(request) {
       for (const item of msJson.data || []) {
         const sym = String(item.symbol || "").toUpperCase();
         const latestPrice = item.last ?? item.close ?? item.open;
-        if (sym && typeof latestPrice === "number" && latestPrice > 0) {
+        if (!sym || typeof latestPrice !== "number" || latestPrice <= 0) continue;
+
+        if (FX_PAIRS_MAP[sym]) {
+          fxRateMap[FX_PAIRS_MAP[sym]] = latestPrice;
+        } else {
           priceMap[sym] = latestPrice;
         }
       }
     }
 
-    // 5. Respaldo automático a EOD Latest solo si algún símbolo no devolvió dato intradía
-    const missingSymbols = uniqueSymbols.filter((sym) => !priceMap[sym]);
-    if (missingSymbols.length > 0) {
-      const missingBatches = chunkArray(missingSymbols, 100);
+    // 5. Respaldo automático a EOD Latest solo para acciones USD que faltaran en intradía
+    const missingStockSymbols = uniqueStockSymbols.filter((sym) => !priceMap[sym]);
+    if (missingStockSymbols.length > 0) {
+      const missingBatches = chunkArray(missingStockSymbols, 100);
       for (const batch of missingBatches) {
         creditsUsed += 1;
         const eodUrl = `https://api.marketstack.com/v1/eod/latest?access_key=${apiKey}&symbols=${encodeURIComponent(
@@ -203,7 +197,29 @@ export async function GET(request) {
       }
     }
 
-    // 6. Actualizar share_price en PostgreSQL
+    // 5B. Respaldo gratuito de tipos de cambio por si Marketstack no devolvió algún par FX
+    const neededCurrencies = Object.values(FX_PAIRS_MAP);
+    const missingCurrencies = neededCurrencies.filter((c) => !fxRateMap[c]);
+    if (missingCurrencies.length > 0) {
+      try {
+        const fallbackFxRes = await fetch("https://open.er-api.com/v6/latest/USD", {
+          cache: "no-store",
+        });
+        if (fallbackFxRes.ok) {
+          const fallbackFxJson = await fallbackFxRes.json();
+          const rates = fallbackFxJson?.rates || {};
+          for (const curr of missingCurrencies) {
+            if (typeof rates[curr] === "number" && rates[curr] > 0) {
+              fxRateMap[curr] = rates[curr];
+            }
+          }
+        }
+      } catch (fxErr) {
+        console.warn("Aviso en respaldo FX:", fxErr.message);
+      }
+    }
+
+    // 6. Actualizar share_price en PostgreSQL para acciones USD
     const updatedList = [];
     for (const sym of Object.keys(priceMap)) {
       const newPrice = Number(priceMap[sym].toFixed(4));
@@ -216,15 +232,30 @@ export async function GET(request) {
       updatedList.push({ symbol: sym, share_price: newPrice });
     }
 
+    // 7. Guardar/actualizar tipos de cambio en tabla fx_rates
+    const updatedFx = [];
+    for (const [currCode, rateVal] of Object.entries(fxRateMap)) {
+      const cleanRate = Number(rateVal.toFixed(6));
+      await query(
+        `INSERT INTO fx_rates (currency_code, usd_to_currency, updated_at)
+         VALUES ($1, $2, NOW())
+         ON CONFLICT (currency_code)
+         DO UPDATE SET usd_to_currency = EXCLUDED.usd_to_currency, updated_at = NOW()`,
+        [currCode, cleanRate]
+      );
+      updatedFx.push({ currency: currCode, usd_to_currency: cleanRate });
+    }
+
     return NextResponse.json({
       ok: true,
       nyTime: marketStatus.nyTime,
       forced: forceRun,
       creditsUsed,
-      requestedSymbols: uniqueSymbols,
+      requestedSymbols: uniqueStockSymbols,
       updatedCount: updatedList.length,
       updated: updatedList,
-      skippedManual: ["DIS.MI", "CAPT:OL"],
+      updatedFx,
+      skippedManual: ["DIS", "CAPT"],
     });
   } catch (error) {
     console.error("Error en GET /api/cron/update-prices:", error);

@@ -2,12 +2,22 @@
 import { NextResponse } from "next/server";
 import { query } from "@/lib/db";
 
-// Asegura que Next.js consulte siempre los datos actualizados de PostgreSQL sin caché obsoleta
 export const dynamic = "force-dynamic";
+
+// Respaldos de seguridad en caso de que la tabla fx_rates aún no tenga el registro
+const DEFAULT_FX_FALLBACK = {
+  USD: 1,
+  EUR: 0.925,
+  EURO: 0.925,
+  NOK: 10.95,
+  GBP: 0.785,
+  CAD: 1.39,
+  SEK: 10.85,
+  DKK: 6.9,
+};
 
 export async function GET(request, { params }) {
   try {
-    // 1. Resolver el parámetro dinámico del ticker de forma asíncrona
     const resolvedParams = await params;
     const rawTicker = resolvedParams?.ticker || "";
     const ticker = String(rawTicker).trim().toUpperCase();
@@ -16,7 +26,6 @@ export async function GET(request, { params }) {
       return NextResponse.json({ error: "Ticker requerido" }, { status: 400 });
     }
 
-    // 2. Leer datos financieros y balance de la naviera en shipping_company_financials
     const companyRes = await query(
       `SELECT * FROM shipping_company_financials WHERE UPPER(ticker) = $1 LIMIT 1`,
       [ticker]
@@ -30,8 +39,33 @@ export async function GET(request, { params }) {
     }
 
     const row = companyRes.rows[0];
+    const normalizedCurrency = row.currency
+      ? String(row.currency).trim().toUpperCase()
+      : "USD";
+    const lookupCurrency = normalizedCurrency === "EURO" ? "EUR" : normalizedCurrency;
 
-    // 3. Leer flota trimestral visible ordenada por quarter_order y por id
+    // Obtener tipo de cambio (1 USD = X moneda local) si no es USD
+    let fxRate = 1;
+    let fxUpdatedAt = null;
+
+    if (lookupCurrency !== "USD") {
+      try {
+        const fxRes = await query(
+          `SELECT usd_to_currency, updated_at FROM fx_rates WHERE UPPER(currency_code) = $1 LIMIT 1`,
+          [lookupCurrency]
+        );
+        if (fxRes.rows && fxRes.rows.length > 0 && Number(fxRes.rows[0].usd_to_currency) > 0) {
+          fxRate = Number(fxRes.rows[0].usd_to_currency);
+          fxUpdatedAt = fxRes.rows[0].updated_at;
+        } else {
+          fxRate = DEFAULT_FX_FALLBACK[lookupCurrency] || 1;
+        }
+      } catch (fxErr) {
+        console.warn("No se pudo leer fx_rates, usando respaldo:", fxErr.message);
+        fxRate = DEFAULT_FX_FALLBACK[lookupCurrency] || 1;
+      }
+    }
+
     const fleetRes = await query(
       `SELECT * FROM shipping_quarterly_fleet 
        WHERE UPPER(company_ticker) = $1 AND is_visible = true 
@@ -40,7 +74,6 @@ export async function GET(request, { params }) {
     );
     const fleetRows = fleetRes.rows || [];
 
-    // 4. Identificar los trimestres presentes en la flota
     const quartersList = [];
     const seenQuarters = new Set();
     fleetRows.forEach((f) => {
@@ -50,13 +83,11 @@ export async function GET(request, { params }) {
       }
     });
 
-    // Se toman los primeros 4 trimestres activos o valores por defecto
     const activeQuarters =
       quartersList.length > 0
         ? quartersList.slice(0, 4)
         : ["Q4 2026", "Q1 2027", "Q2 2027", "Q3 2027"];
 
-    // 5. Agrupar la flota por tipo de buque (VLCC, Suezmax, Aframax, etc.)
     const vesselMap = new Map();
     fleetRows.forEach((f) => {
       if (!activeQuarters.includes(f.quarter)) return;
@@ -77,7 +108,6 @@ export async function GET(request, { params }) {
       vObj.defaultTceByQuarter[f.quarter] = Number(f.default_tce) || 0;
     });
 
-    // 6. Mapear Dividendos fijos, CapEx, Amortización de Deuda y Fleet Value manual por trimestre
     const fixedDividendsByQuarter = {};
     const capexByQuarter = {};
     const debtRepaidByQuarter = {};
@@ -125,7 +155,6 @@ export async function GET(request, { params }) {
       fleetValueByQuarter[qName] = fleetValueCols[idx] ?? fallbackFleetValue;
     });
 
-    // 7. Corrección de variables numéricas (permitiendo explícitamente el valor 0 sin sobreescritura)
     const payoutRatioRaw = row.dividend_payout_ratio;
     const finalPayoutRatio =
       payoutRatioRaw !== null && payoutRatioRaw !== undefined && !isNaN(Number(payoutRatioRaw))
@@ -138,11 +167,12 @@ export async function GET(request, { params }) {
         ? Number(fleetAdjRaw)
         : 0.995;
 
-    // 8. Construcción del payload estructurado para el simulador financiero
     const formattedCompany = {
       foundInDb: true,
       ticker: row.ticker,
-      exchange: row.exchange || "NYSE",
+      currency: lookupCurrency,
+      fxRate,
+      fxUpdatedAt,
       name: row.name,
       segment: row.segment || "Shipping",
       sharePrice: Number(row.share_price) || 0,
@@ -153,7 +183,7 @@ export async function GET(request, { params }) {
       interestQ: Number(row.interest_q) || 0,
       taxesQ: Number(row.taxes_q) || 0,
       dividendQ0: Number(row.dividend_q0) || 0,
-      dividendPolicy: row.dividend_policy || "fixed", // 'fixed', 'payout_eps', 'payout_ocf', 'payout_fcf'
+      dividendPolicy: row.dividend_policy || "fixed",
       dividendPayoutRatio: finalPayoutRatio,
       fixedDividendsByQuarter,
       capexByQuarter,

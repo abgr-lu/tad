@@ -17,6 +17,40 @@ export default function AdminShippingModelsPage() {
     return isNaN(parsed) ? defaultVal : parsed;
   };
 
+  // Normaliza apóstrofos tipográficos o corruptos (Excel ANSI vs UTF-8)
+  const cleanText = (v) => {
+    if (v === undefined || v === null) return "";
+    return String(v)
+      .replace(/\uFFFD/g, "'")
+      .replace(/[\u2018\u2019\u00B4`]/g, "'")
+      .trim();
+  };
+
+  // Lee el archivo CSV detectando UTF-8 o ANSI (windows-1252) y eliminando la directiva "sep=," si existe
+  const readCsvFileSmart = (file) =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        try {
+          const buffer = event.target.result;
+          const utf8Decoder = new TextDecoder("utf-8");
+          const utf8Text = utf8Decoder.decode(buffer);
+
+          let decoded = utf8Text.includes("\uFFFD")
+            ? new TextDecoder("windows-1252").decode(buffer)
+            : utf8Text;
+
+          // Si el archivo empieza por "sep=," o "sep=;", quitamos esa primera línea de control para PapaParse
+          decoded = decoded.replace(/^\uFEFF?sep=[,;]\r?\n/i, "");
+          resolve(decoded);
+        } catch (err) {
+          reject(err);
+        }
+      };
+      reader.onerror = () => reject(new Error("No se pudo leer el archivo CSV"));
+      reader.readAsArrayBuffer(file);
+    });
+
   // 1. CARGAR DATOS DESDE POSTGRESQL
   const loadFinancials = useCallback(async () => {
     try {
@@ -43,144 +77,159 @@ export default function AdminShippingModelsPage() {
     loadFleet();
   }, [loadFinancials, loadFleet]);
 
-  // 2A. SUBIR CSV TABLA 1 (FINANCIEROS, OTHER_REVENUES, CAPEX Q1-Q4, DEUDA Q1-Q4, FLEET VALUE Q1-Q4 Y DIVIDENDOS)
-  const handleFinancialsCSVUpload = (e) => {
+  // 2A. SUBIR CSV TABLA 1
+  const handleFinancialsCSVUpload = async (e) => {
     const file = e.target.files[0];
     if (!file) return;
     setLoading(true);
-    Papa.parse(file, {
-      header: true,
-      skipEmptyLines: "greedy",
-      transformHeader: (h) => h.trim().toLowerCase(),
-      complete: async (results) => {
-        const formattedData = results.data
-          .filter((r) => r.ticker && r.name)
-          .map((r) => {
-            const fallbackFleet = cleanNum(r.fleet_value);
-            const fvQ1 =
-              r.fleet_value_q1 !== undefined && r.fleet_value_q1 !== ""
-                ? cleanNum(r.fleet_value_q1)
-                : fallbackFleet;
-            const fvQ2 =
-              r.fleet_value_q2 !== undefined && r.fleet_value_q2 !== ""
-                ? cleanNum(r.fleet_value_q2)
-                : fvQ1;
-            const fvQ3 =
-              r.fleet_value_q3 !== undefined && r.fleet_value_q3 !== ""
-                ? cleanNum(r.fleet_value_q3)
-                : fvQ2;
-            const fvQ4 =
-              r.fleet_value_q4 !== undefined && r.fleet_value_q4 !== ""
-                ? cleanNum(r.fleet_value_q4)
-                : fvQ3;
+    try {
+      const csvText = await readCsvFileSmart(file);
+      Papa.parse(csvText, {
+        header: true,
+        skipEmptyLines: "greedy",
+        transformHeader: (h) => h.trim().toLowerCase(),
+        complete: async (results) => {
+          const formattedData = results.data
+            .filter((r) => r.ticker && r.name)
+            .map((r) => {
+              const fallbackFleet = cleanNum(r.fleet_value);
+              const fvQ1 =
+                r.fleet_value_q1 !== undefined && r.fleet_value_q1 !== ""
+                  ? cleanNum(r.fleet_value_q1)
+                  : fallbackFleet;
+              const fvQ2 =
+                r.fleet_value_q2 !== undefined && r.fleet_value_q2 !== ""
+                  ? cleanNum(r.fleet_value_q2)
+                  : fvQ1;
+              const fvQ3 =
+                r.fleet_value_q3 !== undefined && r.fleet_value_q3 !== ""
+                  ? cleanNum(r.fleet_value_q3)
+                  : fvQ2;
+              const fvQ4 =
+                r.fleet_value_q4 !== undefined && r.fleet_value_q4 !== ""
+                  ? cleanNum(r.fleet_value_q4)
+                  : fvQ3;
 
-            return {
-              ticker: String(r.ticker).trim().toUpperCase(),
-              name: String(r.name).trim(),
-              exchange: r.exchange ? String(r.exchange).trim().toUpperCase() : "NYSE",
-              segment: r.segment ? String(r.segment).trim() : "Tankers",
-              share_price: cleanNum(r.share_price),
-              diluted_shares: cleanNum(r.diluted_shares),
-              other_revenues: cleanNum(r.other_revenues),
-              general_expenses_q: cleanNum(r.general_expenses_q),
-              da_q: cleanNum(r.da_q),
-              interest_q: cleanNum(r.interest_q),
-              taxes_q: cleanNum(r.taxes_q),
-              dividend_q0: cleanNum(r.dividend_q0),
-              dividend_q1: cleanNum(r.dividend_q1),
-              dividend_q2: cleanNum(r.dividend_q2),
-              dividend_q3: cleanNum(r.dividend_q3),
-              dividend_q4: cleanNum(r.dividend_q4),
-              // Política: 'fixed' (usa div_q1..q4), 'payout_eps', 'payout_ocf' o 'payout_fcf'
-              dividend_policy: r.dividend_policy
-                ? String(r.dividend_policy).trim().toLowerCase()
-                : "fixed",
-              dividend_payout_ratio: cleanNum(r.dividend_payout_ratio, 0.5),
-              capex_q1: cleanNum(r.capex_q1),
-              capex_q2: cleanNum(r.capex_q2),
-              capex_q3: cleanNum(r.capex_q3),
-              capex_q4: cleanNum(r.capex_q4),
-              debt_repaid_q1: cleanNum(r.debt_repaid_q1),
-              debt_repaid_q2: cleanNum(r.debt_repaid_q2),
-              debt_repaid_q3: cleanNum(r.debt_repaid_q3),
-              debt_repaid_q4: cleanNum(r.debt_repaid_q4),
-              fleet_value: fvQ1,
-              fleet_value_q1: fvQ1,
-              fleet_value_q2: fvQ2,
-              fleet_value_q3: fvQ3,
-              fleet_value_q4: fvQ4,
-              fleet_adj_coefficient: cleanNum(r.fleet_adj_coefficient, 0.995),
-              total_debt: cleanNum(r.total_debt),
-              cash_and_equivalents: cleanNum(r.cash_and_equivalents),
-              working_capital: cleanNum(r.working_capital),
-              scrubbers_value: cleanNum(r.scrubbers_value),
-            };
+              return {
+                ticker: cleanText(r.ticker).toUpperCase(),
+                name: cleanText(r.name),
+                currency: r.currency ? cleanText(r.currency).toUpperCase() : "USD",
+                segment: r.segment ? cleanText(r.segment) : "Tankers",
+                share_price: cleanNum(r.share_price),
+                diluted_shares: cleanNum(r.diluted_shares),
+                other_revenues: cleanNum(r.other_revenues),
+                general_expenses_q: cleanNum(r.general_expenses_q),
+                da_q: cleanNum(r.da_q),
+                interest_q: cleanNum(r.interest_q),
+                taxes_q: cleanNum(r.taxes_q),
+                dividend_q0: cleanNum(r.dividend_q0),
+                dividend_q1: cleanNum(r.dividend_q1),
+                dividend_q2: cleanNum(r.dividend_q2),
+                dividend_q3: cleanNum(r.dividend_q3),
+                dividend_q4: cleanNum(r.dividend_q4),
+                dividend_policy: r.dividend_policy
+                  ? cleanText(r.dividend_policy).toLowerCase()
+                  : "fixed",
+                dividend_payout_ratio: cleanNum(r.dividend_payout_ratio, 0.5),
+                capex_q1: cleanNum(r.capex_q1),
+                capex_q2: cleanNum(r.capex_q2),
+                capex_q3: cleanNum(r.capex_q3),
+                capex_q4: cleanNum(r.capex_q4),
+                debt_repaid_q1: cleanNum(r.debt_repaid_q1),
+                debt_repaid_q2: cleanNum(r.debt_repaid_q2),
+                debt_repaid_q3: cleanNum(r.debt_repaid_q3),
+                debt_repaid_q4: cleanNum(r.debt_repaid_q4),
+                fleet_value: fvQ1,
+                fleet_value_q1: fvQ1,
+                fleet_value_q2: fvQ2,
+                fleet_value_q3: fvQ3,
+                fleet_value_q4: fvQ4,
+                fleet_adj_coefficient: cleanNum(r.fleet_adj_coefficient, 0.995),
+                total_debt: cleanNum(r.total_debt),
+                cash_and_equivalents: cleanNum(r.cash_and_equivalents),
+                working_capital: cleanNum(r.working_capital),
+                scrubbers_value: cleanNum(r.scrubbers_value),
+              };
+            });
+
+          const res = await fetch("/api/admin/bulk-insert", {
+            method: "POST",
+            body: JSON.stringify({
+              table: "shipping_company_financials",
+              data: formattedData,
+            }),
           });
 
-        const res = await fetch("/api/admin/bulk-insert", {
-          method: "POST",
-          body: JSON.stringify({
-            table: "shipping_company_financials",
-            data: formattedData,
-          }),
-        });
-
-        if (res.ok) {
-          alert("Sincronización de Financieros de Navieras exitosa");
-          loadFinancials();
-        } else {
-          alert("Error en la carga de Financieros");
-        }
-        setLoading(false);
-        e.target.value = "";
-      },
-    });
+          if (res.ok) {
+            alert("Sincronización de Financieros de Navieras exitosa");
+            loadFinancials();
+          } else {
+            alert("Error en la carga de Financieros");
+          }
+          setLoading(false);
+          e.target.value = "";
+        },
+      });
+    } catch (err) {
+      console.error("Error leyendo CSV:", err);
+      alert("Error al leer el archivo CSV");
+      setLoading(false);
+      e.target.value = "";
+    }
   };
 
   // 2B. SUBIR CSV TABLA 2 (FLOTA Y DÍAS POR TRIMESTRE)
-  const handleFleetCSVUpload = (e) => {
+  const handleFleetCSVUpload = async (e) => {
     const file = e.target.files[0];
     if (!file) return;
     setLoading(true);
-    Papa.parse(file, {
-      header: true,
-      skipEmptyLines: "greedy",
-      transformHeader: (h) => h.trim().toLowerCase(),
-      complete: async (results) => {
-        const formattedData = results.data
-          .filter((r) => r.company_ticker && r.quarter && r.vessel_type)
-          .map((r) => ({
-            company_ticker: String(r.company_ticker).trim().toUpperCase(),
-            quarter: String(r.quarter).trim(),
-            quarter_order: parseInt(r.quarter_order) || 1,
-            vessel_type: String(r.vessel_type).trim(),
-            vessel_count: cleanNum(r.vessel_count),
-            operating_days: cleanNum(r.operating_days),
-            default_tce: cleanNum(r.default_tce),
-            is_visible:
-              r.is_visible === undefined ||
-              String(r.is_visible).toLowerCase() === "true" ||
-              String(r.is_visible) === "1",
-          }));
+    try {
+      const csvText = await readCsvFileSmart(file);
+      Papa.parse(csvText, {
+        header: true,
+        skipEmptyLines: "greedy",
+        transformHeader: (h) => h.trim().toLowerCase(),
+        complete: async (results) => {
+          const formattedData = results.data
+            .filter((r) => r.company_ticker && r.quarter && r.vessel_type)
+            .map((r) => ({
+              company_ticker: cleanText(r.company_ticker).toUpperCase(),
+              quarter: cleanText(r.quarter),
+              quarter_order: parseInt(r.quarter_order) || 1,
+              vessel_type: cleanText(r.vessel_type),
+              vessel_count: cleanNum(r.vessel_count),
+              operating_days: cleanNum(r.operating_days),
+              default_tce: cleanNum(r.default_tce),
+              is_visible:
+                r.is_visible === undefined ||
+                String(r.is_visible).toLowerCase() === "true" ||
+                String(r.is_visible) === "1",
+            }));
 
-        const res = await fetch("/api/admin/bulk-insert", {
-          method: "POST",
-          body: JSON.stringify({
-            table: "shipping_quarterly_fleet",
-            data: formattedData,
-          }),
-        });
+          const res = await fetch("/api/admin/bulk-insert", {
+            method: "POST",
+            body: JSON.stringify({
+              table: "shipping_quarterly_fleet",
+              data: formattedData,
+            }),
+          });
 
-        if (res.ok) {
-          alert("Sincronización de Flota Trimestral exitosa");
-          loadFleet();
-        } else {
-          alert("Error en la carga de Flota Trimestral");
-        }
-        setLoading(false);
-        e.target.value = "";
-      },
-    });
+          if (res.ok) {
+            alert("Sincronización de Flota Trimestral exitosa");
+            loadFleet();
+          } else {
+            alert("Error en la carga de Flota Trimestral");
+          }
+          setLoading(false);
+          e.target.value = "";
+        },
+      });
+    } catch (err) {
+      console.error("Error leyendo CSV de flota:", err);
+      alert("Error al leer el archivo CSV de flota");
+      setLoading(false);
+      e.target.value = "";
+    }
   };
 
   // 3. ELIMINAR REGISTRO
@@ -199,15 +248,17 @@ export default function AdminShippingModelsPage() {
     }
   };
 
-  // 4. DESCARGAR PLANTILLA CSV CON OTHER_REVENUES Y FLEET_VALUE_Q1..Q4
+  // 4. DESCARGAR PLANTILLAS CSV CON "sep=," PARA QUE EXCEL LAS ABRA SIEMPRE SEPARADAS EN COLUMNAS
   const downloadTemplate = (type) => {
+    const SEP = ",";
     let csvContent = "";
     let filename = "";
+
     if (type === "financials") {
       const headers = [
         "ticker",
         "name",
-        "exchange",
+        "currency",
         "segment",
         "share_price",
         "diluted_shares",
@@ -244,8 +295,8 @@ export default function AdminShippingModelsPage() {
 
       const sampleRow = [
         "INSW",
-        "INTERNATIONAL SEAWAYS INC.",
-        "NYSE",
+        "International Seaways Inc.",
+        "USD",
         "Tankers",
         "46.50",
         "49200000",
@@ -280,23 +331,40 @@ export default function AdminShippingModelsPage() {
         "65000000",
       ];
 
-      csvContent = `${headers.join(",")}\n${sampleRow.join(",")}`;
+      csvContent = `sep=,\r\n${headers.join(SEP)}\r\n${sampleRow.join(SEP)}`;
       filename = "plantilla_shipping_financials.csv";
     } else {
-      csvContent =
-        "company_ticker,quarter,quarter_order,vessel_type,vessel_count,operating_days,default_tce,is_visible\n" +
-        "INSW,Q4 2026,1,VLCC,11,990,48000,true\n" +
-        "INSW,Q4 2026,1,Suezmax,13,1170,42000,true\n" +
-        "INSW,Q1 2027,2,VLCC,11,980,48000,true\n" +
-        "INSW,Q1 2027,2,Suezmax,13,1150,42000,true\n" +
-        "INSW,Q2 2027,3,VLCC,11,990,48000,true\n" +
-        "INSW,Q2 2027,3,Suezmax,13,1170,42000,true\n" +
-        "INSW,Q3 2027,4,VLCC,11,1000,48000,true\n" +
-        "INSW,Q3 2027,4,Suezmax,13,1180,42000,true";
+      const fleetHeaders = [
+        "company_ticker",
+        "quarter",
+        "quarter_order",
+        "vessel_type",
+        "vessel_count",
+        "operating_days",
+        "default_tce",
+        "is_visible",
+      ];
+
+      const fleetRows = [
+        ["INSW", "Q4 2026", "1", "VLCC", "11", "990", "48000", "true"],
+        ["INSW", "Q4 2026", "1", "Suezmax", "13", "1170", "42000", "true"],
+        ["INSW", "Q1 2027", "2", "VLCC", "11", "980", "48000", "true"],
+        ["INSW", "Q1 2027", "2", "Suezmax", "13", "1150", "42000", "true"],
+        ["INSW", "Q2 2027", "3", "VLCC", "11", "990", "48000", "true"],
+        ["INSW", "Q2 2027", "3", "Suezmax", "13", "1170", "42000", "true"],
+        ["INSW", "Q3 2027", "4", "VLCC", "11", "1000", "48000", "true"],
+        ["INSW", "Q3 2027", "4", "Suezmax", "13", "1180", "42000", "true"],
+      ];
+
+      csvContent = [
+        "sep=,",
+        fleetHeaders.join(SEP),
+        ...fleetRows.map((row) => row.join(SEP)),
+      ].join("\r\n");
       filename = "plantilla_shipping_quarterly_fleet.csv";
     }
 
-    const blob = new Blob(["\uFEFF" + csvContent], { type: "text/csv;charset=utf-8;" });
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
@@ -330,7 +398,7 @@ export default function AdminShippingModelsPage() {
             color: activeTab === "financials" ? "white" : "#334155",
           }}
         >
-          1. Datos Financieros, Other Rev, CapEx, Deuda, Fleet Value Q1-Q4 y Dividendos ({financialsData.length})
+          1. Datos Financieros, Moneda, Other Rev, CapEx, Deuda y Fleet Value Q1-Q4 ({financialsData.length})
         </button>
         <button
           onClick={() => setActiveTab("fleet")}
@@ -350,7 +418,7 @@ export default function AdminShippingModelsPage() {
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px" }}>
               <div>
                 <label style={labelStyle}>
-                  Cargar CSV Tabla 1 (Incluye other_revenues, dividend_q0..q4, capex_q1..q4, debt_repaid_q1..q4 y fleet_value_q1..q4)
+                  Cargar CSV Tabla 1 (Incluye currency, other_revenues, dividend_q0..q4, capex_q1..q4, debt_repaid_q1..q4 y fleet_value_q1..q4)
                 </label>
                 <input type="file" accept=".csv" onChange={handleFinancialsCSVUpload} disabled={loading} />
                 {loading && <span style={{ marginLeft: "10px", fontWeight: "bold" }}>Procesando...</span>}
@@ -362,12 +430,13 @@ export default function AdminShippingModelsPage() {
           </div>
 
           <div style={{ overflowX: "auto", background: "white", borderRadius: "8px", boxShadow: "0 2px 8px rgba(0,0,0,0.05)" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse", minWidth: "1780px" }}>
+            <table style={{ width: "100%", borderCollapse: "collapse", minWidth: "1820px" }}>
               <thead style={{ background: COLORS.primary, color: "white" }}>
                 <tr>
                   {[
                     "Ticker",
                     "Name",
+                    "Currency",
                     "Price",
                     "Shares",
                     "Other Rev/Q",
@@ -391,7 +460,10 @@ export default function AdminShippingModelsPage() {
                   <tr key={item.ticker} style={{ borderBottom: "1px solid #eee" }}>
                     <td style={{ ...tdStyle, fontWeight: "bold" }}>{item.ticker}</td>
                     <td style={tdStyle}>{item.name}</td>
-                    <td style={tdStyle}>${Number(item.share_price).toFixed(2)}</td>
+                    <td style={{ ...tdStyle, fontWeight: "bold" }}>{item.currency || "USD"}</td>
+                    <td style={tdStyle}>
+                      {item.currency || "USD"} {Number(item.share_price).toFixed(2)}
+                    </td>
                     <td style={tdStyle}>{(Number(item.diluted_shares) / 1e6).toFixed(2)}M</td>
                     <td style={tdStyle}>{fmtM(item.other_revenues)}</td>
                     <td style={tdStyle}>${Number(item.dividend_q0 || 0).toFixed(2)}</td>

@@ -69,13 +69,13 @@ export async function POST(request) {
         "sector=EXCLUDED.sector, type=EXCLUDED.type, dwt=EXCLUDED.dwt, year_b=EXCLUDED.year_b, yard=EXCLUDED.yard, country=EXCLUDED.country, buyer=EXCLUDED.buyer, price=EXCLUDED.price, scrubber=EXCLUDED.scrubber, comments=EXCLUDED.comments, status=EXCLUDED.status";
       placeholdersPerRow = 14;
     }
-    // --- TABLAS DE SHIPPING INTERACTIVO (36 COLUMNAS CON OTHER_REVENUES Y FLEET_VALUE_Q1..Q4) ---
+    // --- TABLAS DE SHIPPING INTERACTIVO (36 COLUMNAS CON CURRENCY, OTHER_REVENUES Y FLEET_VALUE_Q1..Q4) ---
     else if (table === "shipping_company_financials") {
       columns =
-        "ticker, name, exchange, segment, share_price, diluted_shares, other_revenues, general_expenses_q, da_q, interest_q, taxes_q, dividend_q0, dividend_q1, dividend_q2, dividend_q3, dividend_q4, dividend_policy, dividend_payout_ratio, capex_q1, capex_q2, capex_q3, capex_q4, debt_repaid_q1, debt_repaid_q2, debt_repaid_q3, debt_repaid_q4, fleet_value, fleet_value_q1, fleet_value_q2, fleet_value_q3, fleet_value_q4, fleet_adj_coefficient, total_debt, cash_and_equivalents, working_capital, scrubbers_value";
+        "ticker, name, currency, segment, share_price, diluted_shares, other_revenues, general_expenses_q, da_q, interest_q, taxes_q, dividend_q0, dividend_q1, dividend_q2, dividend_q3, dividend_q4, dividend_policy, dividend_payout_ratio, capex_q1, capex_q2, capex_q3, capex_q4, debt_repaid_q1, debt_repaid_q2, debt_repaid_q3, debt_repaid_q4, fleet_value, fleet_value_q1, fleet_value_q2, fleet_value_q3, fleet_value_q4, fleet_adj_coefficient, total_debt, cash_and_equivalents, working_capital, scrubbers_value";
       conflictTarget = "(ticker)";
       updateSet =
-        "name=EXCLUDED.name, exchange=EXCLUDED.exchange, segment=EXCLUDED.segment, share_price=EXCLUDED.share_price, diluted_shares=EXCLUDED.diluted_shares, other_revenues=EXCLUDED.other_revenues, general_expenses_q=EXCLUDED.general_expenses_q, da_q=EXCLUDED.da_q, interest_q=EXCLUDED.interest_q, taxes_q=EXCLUDED.taxes_q, dividend_q0=EXCLUDED.dividend_q0, dividend_q1=EXCLUDED.dividend_q1, dividend_q2=EXCLUDED.dividend_q2, dividend_q3=EXCLUDED.dividend_q3, dividend_q4=EXCLUDED.dividend_q4, dividend_policy=EXCLUDED.dividend_policy, dividend_payout_ratio=EXCLUDED.dividend_payout_ratio, capex_q1=EXCLUDED.capex_q1, capex_q2=EXCLUDED.capex_q2, capex_q3=EXCLUDED.capex_q3, capex_q4=EXCLUDED.capex_q4, debt_repaid_q1=EXCLUDED.debt_repaid_q1, debt_repaid_q2=EXCLUDED.debt_repaid_q2, debt_repaid_q3=EXCLUDED.debt_repaid_q3, debt_repaid_q4=EXCLUDED.debt_repaid_q4, fleet_value=EXCLUDED.fleet_value, fleet_value_q1=EXCLUDED.fleet_value_q1, fleet_value_q2=EXCLUDED.fleet_value_q2, fleet_value_q3=EXCLUDED.fleet_value_q3, fleet_value_q4=EXCLUDED.fleet_value_q4, fleet_adj_coefficient=EXCLUDED.fleet_adj_coefficient, total_debt=EXCLUDED.total_debt, cash_and_equivalents=EXCLUDED.cash_and_equivalents, working_capital=EXCLUDED.working_capital, scrubbers_value=EXCLUDED.scrubbers_value, updated_at=NOW()";
+        "name=EXCLUDED.name, currency=EXCLUDED.currency, segment=EXCLUDED.segment, share_price=EXCLUDED.share_price, diluted_shares=EXCLUDED.diluted_shares, other_revenues=EXCLUDED.other_revenues, general_expenses_q=EXCLUDED.general_expenses_q, da_q=EXCLUDED.da_q, interest_q=EXCLUDED.interest_q, taxes_q=EXCLUDED.taxes_q, dividend_q0=EXCLUDED.dividend_q0, dividend_q1=EXCLUDED.dividend_q1, dividend_q2=EXCLUDED.dividend_q2, dividend_q3=EXCLUDED.dividend_q3, dividend_q4=EXCLUDED.dividend_q4, dividend_policy=EXCLUDED.dividend_policy, dividend_payout_ratio=EXCLUDED.dividend_payout_ratio, capex_q1=EXCLUDED.capex_q1, capex_q2=EXCLUDED.capex_q2, capex_q3=EXCLUDED.capex_q3, capex_q4=EXCLUDED.capex_q4, debt_repaid_q1=EXCLUDED.debt_repaid_q1, debt_repaid_q2=EXCLUDED.debt_repaid_q2, debt_repaid_q3=EXCLUDED.debt_repaid_q3, debt_repaid_q4=EXCLUDED.debt_repaid_q4, fleet_value=EXCLUDED.fleet_value, fleet_value_q1=EXCLUDED.fleet_value_q1, fleet_value_q2=EXCLUDED.fleet_value_q2, fleet_value_q3=EXCLUDED.fleet_value_q3, fleet_value_q4=EXCLUDED.fleet_value_q4, fleet_adj_coefficient=EXCLUDED.fleet_adj_coefficient, total_debt=EXCLUDED.total_debt, cash_and_equivalents=EXCLUDED.cash_and_equivalents, working_capital=EXCLUDED.working_capital, scrubbers_value=EXCLUDED.scrubbers_value, updated_at=NOW()";
       placeholdersPerRow = 36;
     } else if (table === "shipping_quarterly_fleet") {
       columns =
@@ -179,7 +179,7 @@ export async function POST(request) {
           values.push(
             item.ticker,
             item.name,
-            item.exchange,
+            item.currency || "USD",
             item.segment,
             item.share_price,
             item.diluted_shares,
