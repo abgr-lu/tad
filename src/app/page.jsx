@@ -1,445 +1,217 @@
+// src/app/page.jsx
 "use client";
-import { useState, useEffect } from 'react';
-import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import Footer from './components/footer';
+import Link from "next/link";
 import Image from "next/image";
+import Footer from "./components/footer";
+
+const Icons = {
+  Chart: () => (
+    <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z" />
+    </svg>
+  ),
+  Lightning: () => (
+    <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 13.5l10.5-11.25L12 10.5h8.25L9.75 21.75 12 13.5H3.75z" />
+    </svg>
+  ),
+  Shield: () => (
+    <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z" />
+    </svg>
+  ),
+  Headset: () => (
+    <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M12 20.25c4.97 0 9-3.694 9-8.25s-4.03-8.25-9-8.25S3 7.43 3 12c0 2.104.859 4.023 2.273 5.48.432.447.74 1.04.586 1.641a4.483 4.483 0 01-.923 1.785A5.969 5.969 0 006 21c1.282 0 2.47-.402 3.445-1.087.81.22 1.668.337 2.555.337z" />
+    </svg>
+  ),
+};
 
 export default function LandingPage() {
-  const [isDarkMode, setIsDarkMode] = useState(true);
-  const [mounted, setMounted] = useState(false);
-  
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [isDetailsModalOpen, setIsDetailsModalOpen] = useState(false);
-
-  const [email, setEmail] = useState('');
-  const [emailError, setEmailError] = useState('');
-  const [isProcessing, setIsProcessing] = useState(false);
-  const [isExistingUser, setIsExistingUser] = useState(false);
-
-  const router = useRouter();
-
-  const includedCompanies = [
-    "Okeanis Eco Tankers",
-    "Frontline",
-    "DHT Holdings",
-    "Capital Tankers",
-    "Nordic American Tankers (NAT)",
-    "Teekay Tankers",
-    "International Seaways",
-    "Torm plc",
-    "Scorpio Tankers",
-    "Ardmore Shipping",
-    "D'Amico",
-    "Performance Shipping",
-    "Pyxis Tankers",
-    "Imperial Petroleum",
-    "Himalaya Shipping",
-    "Star Bulk Carriers",
-    "Genco Shipping",
-    "Safe Bulkers",
-    "Seanergy Maritime",
-    "United Maritime",
-    "Pangaea Logistics Solutions",
-    "Diana Shipping"
-  ];
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  const toggleTheme = () => {
-    setIsDarkMode(!isDarkMode);
-    if (typeof window !== 'undefined') {
-      document.documentElement.classList.toggle('dark');
-    }
-  };
-
-  const handleEmailSubmit = async (e) => {
-    e.preventDefault();
-
-    // 1. Guardia de seguridad: evita ejecuciones simultáneas si ya está en curso
-    if (isProcessing) return;
-
-    setEmailError('');
-    setIsProcessing(true);
-
-    try {
-      // 2. Comprobar si el correo ya existe en la base de datos
-      const checkRes = await fetch('/api/auth/check-email', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email }),
-      });
-      const checkData = await checkRes.json();
-
-      if (checkData.exists) {
-        setEmailError('This email is already registered. Please sign in to choose a plan.');
-        setIsExistingUser(true);
-        setIsProcessing(false); // Reactivamos el botón porque el usuario no avanzará a Stripe
-        return;
-      }
-
-      // 3. Crear la sesión de Checkout en Stripe
-      const stripeRes = await fetch('/api/checkout', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ 
-          priceId: process.env.NEXT_PUBLIC_STRIPE_PRICE_ID_NEW_USER,
-          email: email,
-          mode: 'payment'
-        }),
-      });
-      
-      const stripeData = await stripeRes.json();
-
-      if (stripeData.url) {
-        // 4. Redirección al portal de pago de Stripe:
-        // NO llamamos a setIsProcessing(false) aquí.
-        // Al mantener isProcessing = true, el botón permanece inhabilitado y bloqueado
-        // mientras el navegador completa la navegación externa hacia Stripe.
-        window.location.href = stripeData.url;
-      } else {
-        setEmailError('Failed to connect to payment portal.');
-        setIsProcessing(false); // Reactivamos únicamente si Stripe no entregó URL
-      }
-    } catch (error) {
-      console.error("Error al procesar el checkout:", error);
-      setEmailError('An error occurred. Please try again.');
-      setIsProcessing(false); // Reactivamos si ocurrió un fallo de red o error de servidor
-    }
-  };
-
-  if (!mounted) return null;
-
   return (
-    <div className={`${isDarkMode ? 'dark' : ''}`}>
-      <main className="relative min-h-screen w-full bg-slate-950 font-sans selection:bg-blue-500/35">
-        
-        <div 
-          className="absolute inset-0 z-0 bg-cover bg-center"
-          style={{ backgroundImage: `url('/bg_02.jpeg')` }}
-        >
-          <div className={`absolute inset-0 ${isDarkMode ? 'bg-black/50' : 'bg-slate-900/5'} backdrop-brightness-85`} />
-        </div>
+    <div className="dark min-h-screen flex flex-col">
+      <main className="relative flex-1 w-full bg-[#03152E] font-sans selection:bg-blue-500/35 overflow-hidden flex flex-col">
+        {/* FONDO PRINCIPAL CON LA IMAGEN ANTERIOR DE OURIOS */}
+        <div
+          className="absolute inset-0 z-0 bg-cover bg-center bg-no-repeat opacity-75 pointer-events-none"
+          style={{ backgroundImage: `url('/background-ourios.jfif')` }}
+        />
+        <div className="absolute inset-0 z-0 bg-gradient-to-b from-[#02142B]/80 via-[#041D3F]/65 to-[#021024]/90 pointer-events-none" />
 
-        {/* NAVEGACIÓN Y LOGOTIPO */}
-<nav className="relative z-50 flex justify-between items-center px-6 md:px-10 py-6">
-  {/* BLOQUE IZQUIERDO: LOGOTIPO CORPORATIVO */}
-<div className="flex items-center">
-  <Image
-    src="/logo.png"
-    alt="Ourios Analytics Logo"
-    width={200}
-    height={60}
-    priority
-    className="h-9 sm:h-10 md:h-12 w-auto object-contain transition-transform duration-200 hover:scale-[1.02]"
-  />
-</div>
+        {/* NAVEGACIÓN SUPERIOR */}
+        <nav className="relative z-50 flex flex-col sm:flex-row justify-between items-center px-6 md:px-12 py-6 gap-4">
+          <div className="flex items-center">
+            <Image
+              src="/logo.png"
+              alt="Ourios Analytics Logo"
+              width={200}
+              height={60}
+              priority
+              style={{ width: "auto" }}
+              className="h-9 sm:h-10 md:h-12 object-contain transition-transform duration-200 hover:scale-[1.02]"
+            />
+          </div>
+          <div className="flex items-center gap-4">
+            <Link
+              href="/signin"
+              className="text-white hover:text-amber-400 font-bold text-xs tracking-widest uppercase transition-colors px-4 py-2"
+            >
+              Sign In
+            </Link>
+            <Link
+              href="/signup"
+              className="inline-flex items-center justify-center bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 px-6 py-2.5 rounded-full font-black text-xs tracking-wider hover:from-amber-300 hover:to-amber-400 transition-all shadow-lg shadow-amber-500/25 uppercase cursor-pointer"
+            >
+              Free Trial
+            </Link>
+          </div>
+        </nav>
 
-  {/* BLOQUE DERECHO: BOTÓN SIGN IN ALINEADO */}
-  <div className="flex items-center">
-    <Link 
-      href="/signin" 
-      className="inline-flex items-center justify-center bg-blue-600 text-white px-6 py-2.5 rounded-2xl font-black text-xs tracking-[0.2em] hover:bg-blue-500 transition-all shadow-lg shadow-blue-600/30 uppercase cursor-pointer"
-    >
-      SIGN IN
-    </Link>
-  </div>
-</nav>
-
-        <div className="relative z-10 flex flex-col items-center justify-center pt-10 px-4">
-          
-          <div className="text-center max-w-6xl">
-            <h1 className="text-4xl md:text-5xl font-[900] text-white leading-[0.9] tracking-tighter uppercase italic">
-              ANALYTICS FOR SHIPPING INVESTORS <br/>
-              <p><span className="text-blue-400">TANKER & DRY BULK</span></p>
-              <span className="text-white">SECTORS</span>
+        {/* CONTENIDO HERO (Ancho equilibrado max-w-5xl para tarjetas más compactas) */}
+        <div className="relative z-10 flex-1 flex flex-col items-center px-4 pt-6 pb-16 w-full max-w-5xl mx-auto">
+          <div className="w-full text-left mb-12">
+            <h1 className="text-4xl sm:text-5xl lg:text-6xl font-[900] text-white leading-tight tracking-tight drop-shadow-sm">
+              Shipping Analytics <br />
+              <span className="text-amber-400">for Investors</span>
             </h1>
-            <p className="mt-6 text-xl md:text-2xl text-white/60 font-bold tracking-[0.2em] uppercase">
-              Key data for successful investing in shipping
+            <p className="mt-3 text-sm sm:text-base md:text-lg text-slate-200 font-medium max-w-xl drop-shadow-sm">
+              Market data, financial models, professional insights and interactive simulator, all-in-one integrated platform.
             </p>
           </div>
-          
-          {/* New Users */}
-          <div className="mt-16 grid md:grid-cols-1 gap-8 w-full max-w-5xl px-4 pb-20 justify-items-center">
-            <div className="group relative bg-blue-600/10 backdrop-blur-3xl border border-blue-500/30 rounded-[40px] p-10 overflow-hidden transition-all hover:scale-[1.02] shadow-2xl shadow-blue-500/10 w-full">
-              <div className="absolute -top-24 -right-24 w-48 h-48 bg-blue-400/30 blur-[80px] rounded-full" />
-              
-              <div className="flex justify-between items-start mb-8">
-                <h3 className="text-xs font-black tracking-[0.3em] text-blue-300 uppercase">Launch Offer for New Users</h3>
-                <span className="bg-blue-500 text-[10px] font-black px-3 py-1 rounded-full text-white tracking-tighter">BEST VALUE</span>
-              </div>
 
-              <div className="flex items-baseline gap-2 text-white">
-                <span className="text-6xl font-black tracking-tighter">$199</span>
-                <span className="text-xl font-bold opacity-40">/FIRST SIX MONTHS</span>
-              </div>
-
-              <div className="mt-10 space-y-5">
-                <div className="text-white font-semibold text-sm italic">✓ All Monthly Features</div>
-                {/* BOTÓN O ENLACE "MORE DETAILS" AL FINAL DEL CUADRANTE */}
-              
-                <div className="text-blue-300 font-semibold text-sm italic underline decoration-blue-500/50 underline-offset-4">✓ We're so confident in what we can offer you that you have the option to pay for just one month out of the first six. After that, there's no commitment, but you'll want to stay with us forever</div>
-              </div>
-
-              <div className="mt-4 text-center">
-                <button 
-                  onClick={() => setIsDetailsModalOpen(true)}
-                  className="text-xs font-bold text-blue-300 hover:text-blue-300 uppercase tracking-widest underline decoration-blue-500/40 underline-offset-4 transition-colors cursor-pointer"
-                >
-                  More Details →
-                </button>
-              </div>
-
-              <button 
-                onClick={() => setIsModalOpen(true)}
-                className="mt-12 w-full bg-blue-600 text-white py-5 rounded-2xl font-black text-xs tracking-[0.2em] hover:bg-blue-400 transition-all shadow-lg shadow-blue-600/40 uppercase cursor-pointer"
-              >
-                Claim New User Offer
-              </button>
-
-            </div>
-          </div>
-
-          <div className="mt-16 grid md:grid-cols-2 gap-8 w-full max-w-5xl px-4 pb-5">
-            
-            {/* Mensual */}
-            <div className="group relative bg-white/5 backdrop-blur-2xl border border-white/10 rounded-[40px] p-10 overflow-hidden transition-all hover:bg-white/10">
-              <div className="absolute -top-24 -right-24 w-48 h-48 bg-blue-600/20 blur-[80px] rounded-full group-hover:bg-blue-600/30 transition-all" />
-              
-              <div className="flex justify-between items-start mb-8">
-                <h3 className="text-xs font-black tracking-[0.3em] text-blue-300 uppercase">Monthly</h3>
-                <span className="bg-slate-800/80 text-[9px] font-black px-3 py-1 rounded-full text-slate-300 tracking-widest border border-slate-700/50">FOR EXISTING CLIENTS</span>
-              </div>
-
-              <div className="flex items-baseline gap-2 text-white">
-                <span className="text-6xl font-black tracking-tighter">$199</span>
-                <span className="text-xl font-bold opacity-40">/MO</span>
-              </div>
-
-              <div className="mt-10 space-y-5">
-                {['22 Excel models covering all the most popular listed shipping companies', 'A Master model to see all the valuations from all the companies at a glance', 'Vessels Valuations'].map((i) => (
-                  <div key={i} className="flex items-center gap-3 text-white/70 font-semibold text-sm border-b border-white/5 pb-3 italic">
-                    <div className="w-1.5 h-1.5 bg-blue-500 rounded-full shadow-[0_0_10px_rgba(59,130,246,0.5)]" /> {i}
-                  </div>
-                ))}
-              </div>
-
-              {/* BOTÓN O ENLACE "MORE DETAILS" AL FINAL DEL CUADRANTE */}
-              <div className="mt-4 text-center">
-                <button 
-                  onClick={() => setIsDetailsModalOpen(true)}
-                  className="text-xs font-bold text-blue-300 hover:text-blue-300 uppercase tracking-widest underline decoration-blue-500/40 underline-offset-4 transition-colors cursor-pointer"
-                >
-                  More Details →
-                </button>
-              </div>
-              
-              <button 
-                onClick={() => router.push('/signin')}
-                className="mt-12 w-full bg-white text-black py-5 rounded-2xl font-black text-xs tracking-[0.2em] hover:bg-blue-500 hover:text-white transition-all uppercase cursor-pointer"
-              >
-                Sign in
-              </button>
-            </div>
-
-            {/* Anual */}
-            <div className="group relative bg-blue-600/10 backdrop-blur-3xl border border-blue-500/30 rounded-[40px] p-10 overflow-hidden transition-all hover:scale-[1.02] shadow-2xl shadow-blue-500/10">
-              <div className="absolute -top-24 -right-24 w-48 h-48 bg-blue-400/30 blur-[80px] rounded-full" />
-              
-              <div className="flex flex-wrap justify-between items-start gap-2 mb-8">
-                <h3 className="text-xs font-black tracking-[0.3em] text-blue-300 uppercase">Annual</h3>
-                <div className="flex gap-2">
-                  <span className="bg-slate-800/80 text-[9px] font-black px-3 py-1 rounded-full text-slate-300 tracking-widest border border-slate-700/50">FOR EXISTING CLIENTS</span>
-                  <span className="bg-blue-500 text-[10px] font-black px-3 py-1 rounded-full text-white tracking-tighter">BEST VALUE</span>
+          {/* GRID DE MÓDULOS */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 w-full">
+            {/* TARJETA 1: SHIPPING MODULE */}
+            <div className="bg-[#0B1E38]/90 backdrop-blur-md rounded-2xl shadow-xl border border-blue-500/20 overflow-hidden flex flex-col transition-all duration-300 hover:border-blue-400/50 hover:-translate-y-1">
+              <div className="relative h-44 bg-[#072142] flex overflow-hidden">
+                <div className="relative w-1/2 h-full overflow-hidden">
+                  <Image
+                    src="/Shipping_module.jfif"
+                    alt="Shipping Companies Module"
+                    fill
+                    sizes="(max-width: 768px) 50vw, 280px"
+                    priority
+                    className="object-cover transition-transform duration-500 hover:scale-105 pointer-events-none"
+                    style={{
+                      objectPosition: "80% center",
+                    }}
+                  />
+                </div>
+                <div className="w-1/2 h-full bg-[#072142] flex items-center justify-center px-4">
+                  <h3 className="text-white text-xl sm:text-2xl font-[900] leading-tight uppercase tracking-tight text-center">
+                    Shipping
+                    <br />
+                    <span className="text-white">Companies</span>
+                    <br />
+                    <span className="text-blue-400">Module</span>
+                  </h3>
                 </div>
               </div>
-
-              <div className="flex items-baseline gap-2 text-white">
-                <span className="text-6xl font-black tracking-tighter">$1,194</span>
-                <span className="text-xl font-bold opacity-40">/YR</span>
+              <div className="p-6 text-center bg-slate-900/60 flex-1 flex items-center justify-center border-t border-blue-500/10">
+                <p className="text-slate-200 font-medium text-xs sm:text-sm leading-relaxed">
+                  Track and analyze key shipping companies with comprehensive financial, market data and interactive simulator.
+                </p>
               </div>
+            </div>
 
-              <div className="mt-10 space-y-5">
-                <div className="text-white font-semibold text-sm italic">✓ All Monthly Features</div>
-                <div className="text-blue-300 font-semibold text-sm italic underline decoration-blue-500/50 underline-offset-4">✓ Save 50%</div>
+            {/* TARJETA 2: EXCEL PLATFORM */}
+            <div className="bg-[#0B1E38]/90 backdrop-blur-md rounded-2xl shadow-xl border border-blue-500/20 overflow-hidden flex flex-col transition-all duration-300 hover:border-blue-400/50 hover:-translate-y-1">
+              <div className="relative h-44 bg-[#072142] flex overflow-hidden">
+                <div className="relative w-1/2 h-full overflow-hidden">
+                  <Image
+                    src="/excel_platform.jfif"
+                    alt="Excel Financial Modeling Platform"
+                    fill
+                    sizes="(max-width: 768px) 50vw, 280px"
+                    priority
+                    className="object-cover object-[22%_center] contrast-[1.06] brightness-[1.02] transition-transform duration-500 hover:scale-105 pointer-events-none"
+                  />
+                </div>
+                <div className="w-1/2 h-full bg-[#072142] flex items-center justify-center px-4">
+                  <h3 className="text-white text-xl sm:text-2xl font-[900] leading-tight uppercase tracking-tight text-center">
+                    Excel
+                    <br />
+                    <span className="text-white">Financial</span>
+                    <br />
+                    <span className="text-blue-400">Platform</span>
+                  </h3>
+                </div>
               </div>
-
-              <button 
-                onClick={() => router.push('/signin')}
-                className="mt-12 w-full bg-blue-600 text-white py-5 rounded-2xl font-black text-xs tracking-[0.2em] hover:bg-blue-400 transition-all shadow-lg shadow-blue-600/40 uppercase cursor-pointer"
-              >
-                Sign in
-              </button>
+              <div className="p-6 text-center bg-slate-900/60 flex-1 flex items-center justify-center border-t border-blue-500/10">
+                <p className="text-slate-200 font-medium text-xs sm:text-sm leading-relaxed">
+                  Download professional Excel financial models for listed shipping companies.
+                </p>
+              </div>
             </div>
           </div>
 
-          
+          {/* BANNER FIJO CON BOTÓN AMARILLO INTERACTIVO INDEPENDIENTE */}
+          <Link
+            href="/signup"
+            className="group w-full mt-10 relative block rounded-2xl overflow-hidden shadow-2xl border-2 border-[#D4AF37]/70 bg-gradient-to-r from-[#01142B] via-[#032B5E] to-[#011833] transition-all duration-300 hover:shadow-blue-500/20"
+          >
+            <div className="relative w-full h-[95px] sm:h-[120px] md:h-[135px] flex items-center justify-center px-4 overflow-hidden">
+              {/* Efecto planeta tierra en el extremo izquierdo */}
+              <div className="absolute -left-12 -top-12 sm:-left-16 sm:-top-16 w-48 sm:w-64 h-48 sm:h-64 rounded-full bg-gradient-to-br from-cyan-400/40 via-blue-500/20 to-transparent blur-xl pointer-events-none" />
+              <div className="absolute left-0 inset-y-0 w-1/3 bg-[radial-gradient(ellipse_at_left,_var(--tw-gradient-stops))] from-sky-400/25 via-transparent to-transparent pointer-events-none" />
+
+              {/* Botón amarillo que se expande en hover */}
+              <div className="relative z-10 inline-flex items-center justify-center gap-3 bg-gradient-to-b from-[#FFC83B] via-[#FFAE00] to-[#E69500] text-[#021F45] px-8 sm:px-12 py-3.5 sm:py-4 rounded-full shadow-[0_6px_20px_rgba(255,174,0,0.35)] border border-amber-200/50 transform transition-transform duration-300 ease-out group-hover:scale-105 group-hover:shadow-[0_8px_25px_rgba(255,174,0,0.5)]">
+                <span className="font-[900] text-sm sm:text-lg md:text-xl tracking-tight select-none">
+                  Try our Free Trial
+                </span>
+                <span className="text-base sm:text-xl md:text-2xl font-black leading-none select-none">
+                  &rarr;
+                </span>
+              </div>
+
+              {/* Brillo ambiental */}
+              <div className="absolute inset-0 bg-white/0 group-hover:bg-white/[0.03] transition-colors duration-300 pointer-events-none" />
+            </div>
+          </Link>
         </div>
 
-        {/* VENTANA FLOTANTE (MODAL) PARA CORREO (CHECKOUT) */}
-        {isModalOpen && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center px-4 bg-black/80 backdrop-blur-sm animate-fade-in">
-            <div className="relative w-full max-w-md bg-slate-900 border border-white/10 rounded-[30px] p-8 shadow-2xl">
-              
-              {/* BOTÓN CERRAR (✕) - Queda inhabilitado durante el procesamiento */}
-              <button 
-                type="button"
-                onClick={() => { 
-                  if (isProcessing) return;
-                  setIsModalOpen(false); 
-                  setEmailError(''); 
-                  setIsExistingUser(false); 
-                  setEmail('');
-                  setIsProcessing(false); 
-                }}
-                disabled={isProcessing}
-                className="absolute top-6 right-6 text-slate-400 hover:text-white disabled:opacity-20 disabled:cursor-not-allowed transition-colors cursor-pointer"
-              >
-                ✕
-              </button>
-
-              <h3 className="text-xl font-black text-white mb-2 uppercase italic tracking-tighter">Enter your email</h3>
-              <p className="text-xs text-slate-400 mb-6 font-semibold">We need to verify that you are a new user before proceeding to secure checkout.</p>
-
-              <form onSubmit={handleEmailSubmit}>
-                <input 
-                  type="email" 
-                  required 
-                  disabled={isProcessing}
-                  placeholder="investor@example.com"
-                  value={email}
-                  onChange={(e) => {
-                    setEmail(e.target.value);
-                    setIsExistingUser(false);
-                    setEmailError('');
-                  }}
-                  className="w-full bg-slate-950/60 border border-white/10 text-white placeholder-slate-600 rounded-xl px-4 py-4 text-sm font-bold tracking-tight focus:outline-none focus:border-blue-500 disabled:opacity-50 disabled:cursor-not-allowed transition-colors mb-4"
-                />
-
-                {emailError && (
-                  <div className="mb-4 p-3 bg-red-500/10 border border-red-500/20 rounded-xl text-xs font-bold text-red-400">
-                    {emailError}
-                  </div>
-                )}
-
-                {isExistingUser ? (
-                  <button 
-                    type="button" 
-                    onClick={() => router.push('/signin')}
-                    className="w-full bg-slate-700 text-white py-4 rounded-xl font-black text-xs tracking-[0.2em] hover:bg-slate-600 transition-all uppercase cursor-pointer"
-                  >
-                    Go to Sign In
-                  </button>
-                ) : (
-                  <button 
-                    type="submit" 
-                    disabled={isProcessing}
-                    className="w-full flex items-center justify-center gap-2 bg-blue-600 text-white py-4 rounded-xl font-black text-xs tracking-[0.2em] hover:bg-blue-500 disabled:bg-blue-600/50 disabled:opacity-60 disabled:cursor-not-allowed transition-all uppercase cursor-pointer"
-                  >
-                    {isProcessing ? (
-                      <>
-                        <span className="inline-block animate-spin rounded-full h-4 w-4 border-2 border-white border-t-transparent" />
-                        <span>Redirecting to payment...</span>
-                      </>
-                    ) : (
-                      'Continue to Payment'
-                    )}
-                  </button>
-                )}
-              </form>
+        {/* BARRA INFERIOR DE CARACTERÍSTICAS */}
+        <div className="relative z-10 bg-slate-950/80 backdrop-blur-md border-t border-slate-800 py-6 px-6 md:px-12">
+          <div className="max-w-7xl mx-auto flex flex-col lg:flex-row items-center justify-between gap-6">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-6 w-full lg:w-auto flex-1 justify-items-center lg:justify-items-start">
+              <div className="flex items-center gap-3 text-slate-200">
+                <span className="text-blue-400"><Icons.Chart /></span>
+                <span className="text-xs font-semibold leading-tight">
+                  Real Market Data<br />& Analysis
+                </span>
+              </div>
+              <div className="flex items-center gap-3 text-slate-200">
+                <span className="text-blue-400"><Icons.Lightning /></span>
+                <span className="text-xs font-semibold leading-tight">
+                  Easy to Use<br />Dashboard
+                </span>
+              </div>
+              <div className="flex items-center gap-3 text-slate-200">
+                <span className="text-blue-400"><Icons.Shield /></span>
+                <span className="text-xs font-semibold leading-tight">
+                  Secure & Reliable<br />Platform
+                </span>
+              </div>
+              <div className="flex items-center gap-3 text-slate-200">
+                <span className="text-blue-400"><Icons.Headset /></span>
+                <span className="text-xs font-semibold leading-tight">Dedicated Support</span>
+              </div>
+            </div>
+            <div className="hidden lg:block border-l border-slate-800 pl-8 shrink-0">
+              <Image
+                src="/logo.png"
+                alt="Ourios Analytics Logo"
+                width={120}
+                height={40}
+                style={{ width: "auto" }}
+                className="opacity-80 h-8 object-contain"
+              />
             </div>
           </div>
-        )}
-
-        {/* NUEVA VENTANA MODAL "MORE DETAILS" CON ESPECIFICACIONES Y OFERTA */}
-        {isDetailsModalOpen && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-fade-in">
-            <div className="relative w-full max-w-2xl bg-slate-900 border border-white/10 rounded-[30px] p-8 shadow-2xl max-h-[90vh] overflow-y-auto">
-              
-              <button 
-                onClick={() => setIsDetailsModalOpen(false)}
-                className="absolute top-6 right-6 text-slate-400 hover:text-white font-mono text-sm uppercase tracking-wider cursor-pointer bg-slate-800/50 hover:bg-slate-800 px-3 py-1 rounded-lg transition-colors"
-              >
-                Close [X]
-              </button>
-
-              <div className="space-y-4 text-xs font-medium text-slate-300 leading-relaxed mb-8">
-                <div className="flex items-center">
-  <Image
-    src="/logo.png"
-    alt="Ourios Analytics Logo"
-    width={200}
-    height={60}
-    priority
-    className="h-9 sm:h-10 md:h-12 w-auto object-contain transition-transform duration-200 hover:scale-[1.02]"
-  />
-</div>
-                <p className="font-bold text-white text-sm">Do you want to invest in shipping as a professional investor?</p>
-                <p className="font-bold text-white text-sm">Are you already investing and you want to save a lot of time having the models already done and updated?</p>
-                <p className="font-bold text-white text-sm">Would you like to play with the models making your own assumptions?</p>
-                <p className="font-bold text-white text-sm">Do you want to know the vessel values without being inflated at any time?</p>
-
-                <div className="border-t border-slate-800 pt-6 mt-6">
-                  <h4 className="text-sm font-black text-white uppercase tracking-wider mb-3">Enjoy:</h4>
-                  <ul className="list-disc list-inside space-y-2 text-slate-300 mb-6">
-                    <li>Vessels Valuations daily updated</li>
-                    <li>Master model: you just need to keep the Master open to see and summarize all the main info you need to know to see if it's or not a good moment to invest.</li>
-                  </ul>
-
-                  <h4 className="text-sm font-black text-white uppercase tracking-wider mb-3">And Individual Model of:</h4>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    {includedCompanies.map((company, index) => (
-                      <div key={index} className="flex items-center gap-2 p-2.5 bg-slate-950/60 border border-white/5 rounded-xl text-slate-300">
-                        <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
-                        <span className="font-semibold">{company}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              {/* CONTENEDOR FLEX CENTRADO PARA EL BOTÓN "Claim Offer Now" */}
-              <div className="flex flex-col items-center text-center p-6 bg-blue-600/10 border border-blue-500/30 rounded-2xl my-6">
-                <p className="text-blue-300 font-bold text-sm mb-4">
-                  Now you have everything for a very fair price. Only $199/month. But, if you are a new user, try our "new users launch offer" just paying $199 for the first six months.
-                </p>
-                <button
-                  onClick={() => {
-                    setIsDetailsModalOpen(false);
-                    setIsModalOpen(true);
-                  }}
-                  className="bg-blue-600 hover:bg-blue-500 text-white font-black text-xs tracking-widest uppercase px-8 py-3.5 rounded-xl transition-all shadow-lg shadow-blue-600/40 cursor-pointer"
-                >
-                  Claim Offer Now ($199 / 6 Months)
-                </button>
-              </div>
-
-              <div className="border-t border-slate-800 pt-6 flex justify-end">
-                <button 
-                  onClick={() => setIsDetailsModalOpen(false)}
-                  className="bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold tracking-widest uppercase px-6 py-3 rounded-xl transition-colors cursor-pointer"
-                >
-                  Close Window
-                </button>
-              </div>
-
-            </div>
-          </div>
-        )}
-
-        <button 
-          onClick={toggleTheme}
-          className="fixed bottom-10 right-10 z-50 bg-white/10 backdrop-blur-xl border border-white/20 px-6 py-3 rounded-full text-[10px] font-black text-white tracking-[0.2em] hover:bg-white/20 transition-all cursor-pointer"
-        >
-          {isDarkMode ? 'LIGHT MODE' : 'DARK MODE'}
-        </button>
-
+        </div>
       </main>
-    
-    <Footer />
-    
+      <Footer />
     </div>
   );
 }

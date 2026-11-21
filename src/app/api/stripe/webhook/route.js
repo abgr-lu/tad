@@ -1,12 +1,34 @@
+// src/app/api/stripe/webhook/route.js
 import { NextResponse } from "next/server";
 import Stripe from "stripe";
-import { query } from "@/lib/db"; // 1. Corregida la importación de PostgreSQL
+import { query } from "@/lib/db";
 
-// Desactivamos el parseo automático de Next.js porque Stripe necesita el body en crudo (raw) para verificar la firma
 export const dynamic = "force-dynamic";
 
+/**
+ * Mapea los 5 Price IDs de Stripe al módulo exacto ('shipping' o 'excel')
+ */
+function getModuleFromPriceId(priceId) {
+  if (!priceId) return null;
+
+  const shippingPriceIds = new Set([
+    process.env.NEXT_PUBLIC_STRIPE_PRICE_ID_SHIPPING_MONTHLY,
+    process.env.NEXT_PUBLIC_STRIPE_PRICE_ID_SHIPPING_SIX_MONTHS,
+    process.env.NEXT_PUBLIC_STRIPE_PRICE_ID_SHIPPING_YEARLY,
+  ]);
+
+  const excelPriceIds = new Set([
+    process.env.NEXT_PUBLIC_STRIPE_PRICE_ID_EXCEL_SIX_MONTHS,
+    process.env.NEXT_PUBLIC_STRIPE_PRICE_ID_EXCEL_YEARLY,
+  ]);
+
+  if (shippingPriceIds.has(priceId)) return "shipping";
+  if (excelPriceIds.has(priceId)) return "excel";
+
+  return null;
+}
+
 export async function POST(req) {
-  // Inicializamos Stripe dentro de la función para leer la variable de entorno en tiempo de ejecución
   const stripe = new Stripe(process.env.STRIPE_SECRET_KEY, {
     apiVersion: "2023-10-16",
   });
@@ -20,9 +42,7 @@ export async function POST(req) {
   }
 
   let event;
-
   try {
-    // Verificamos de forma estricta que la petición venga realmente de Stripe usando tu whsec_...
     event = stripe.webhooks.constructEvent(
       payload,
       signature,
@@ -33,37 +53,84 @@ export async function POST(req) {
     return NextResponse.json({ error: "Invalid signature" }, { status: 400 });
   }
 
-  const session = event.data.object;
+  const dataObject = event.data.object;
 
-  // Manejo de eventos del ciclo de vida de la suscripción
   switch (event.type) {
+    // 1. PRIMER PAGO COMPLETADO DESDE STRIPE CHECKOUT
     case "checkout.session.completed": {
       try {
-        const subscription = await stripe.subscriptions.retrieve(session.subscription);
-        
-        const rawEmail = session.metadata?.userEmail || session.customer_details?.email;
-        const customerId = session.customer;
-        const subscriptionId = session.subscription;
-        
-        // Stripe trabaja con Timestamps en segundos; convertimos a formato ISO para PostgreSQL
+        if (!dataObject.subscription) break;
+
+        const subscription = await stripe.subscriptions.retrieve(dataObject.subscription);
+        const rawEmail =
+          dataObject.metadata?.userEmail ||
+          dataObject.customer_details?.email ||
+          subscription.metadata?.userEmail;
+        const userId =
+          dataObject.metadata?.userId ||
+          dataObject.client_reference_id ||
+          subscription.metadata?.userId;
+        const paidPriceId =
+          dataObject.metadata?.priceId ||
+          subscription.items?.data[0]?.price?.id;
+
+        const customerId = dataObject.customer;
+        const subscriptionId = dataObject.subscription;
         const endsAt = new Date(subscription.current_period_end * 1000).toISOString();
+        const targetModule = getModuleFromPriceId(paidPriceId);
 
-        console.log(`💰 Checkout completado con éxito para: ${rawEmail}`);
+        console.log(
+          `💰 Checkout completado: ${rawEmail} | Módulo: ${targetModule} | PriceID: ${paidPriceId}`
+        );
 
-        if (rawEmail) {
-          // ACTUALIZACIÓN EN TU BASE DE DATOS POSTGRESQL
-          await query(
-            `UPDATE users 
-             SET premium = true, 
-                 stripe_customer_id = $1, 
-                 stripe_subscription_id = $2, 
-                 subscription_ends_at = $3 
-             WHERE LOWER(email) = LOWER($4)`,
-            [customerId, subscriptionId, endsAt, rawEmail]
-          );
-          console.log(`✅ Usuario ${rawEmail} activado correctamente en la base de datos.`);
+        if (targetModule === "shipping") {
+          if (userId) {
+            await query(
+              `UPDATE users
+               SET stripe_customer_id = $1,
+                   stripe_subscription_id = $2,
+                   shipping_access = true,
+                   shipping_expires_at = $3
+               WHERE id = $4`,
+              [customerId, subscriptionId, endsAt, userId]
+            );
+          } else if (rawEmail) {
+            await query(
+              `UPDATE users
+               SET stripe_customer_id = $1,
+                   stripe_subscription_id = $2,
+                   shipping_access = true,
+                   shipping_expires_at = $3
+               WHERE LOWER(email) = LOWER($4)`,
+              [customerId, subscriptionId, endsAt, rawEmail]
+            );
+          }
+          console.log(`✅ Shipping Module activado hasta ${endsAt}.`);
+        } else if (targetModule === "excel") {
+          if (userId) {
+            await query(
+              `UPDATE users
+               SET stripe_customer_id = $1,
+                   stripe_subscription_id = $2,
+                   excel_access = true,
+                   excel_expires_at = $3
+               WHERE id = $4`,
+              [customerId, subscriptionId, endsAt, userId]
+            );
+          } else if (rawEmail) {
+            await query(
+              `UPDATE users
+               SET stripe_customer_id = $1,
+                   stripe_subscription_id = $2,
+                   excel_access = true,
+                   excel_expires_at = $3
+               WHERE LOWER(email) = LOWER($4)`,
+              [customerId, subscriptionId, endsAt, rawEmail]
+            );
+          }
+          console.log(`✅ Excel Platform activado hasta ${endsAt}.`);
         } else {
-          console.warn("⚠️ No se encontró email asociado en la sesión de checkout.");
+          console.warn("⚠️ PriceID no reconocido en checkout.session.completed:", paidPriceId);
         }
       } catch (dbErr) {
         console.error("Error actualizando usuario en Checkout Webhook:", dbErr);
@@ -71,22 +138,38 @@ export async function POST(req) {
       break;
     }
 
+    // 2. RENOVACIÓN AUTOMÁTICA RECURRENTE (MENSUAL, SEMESTRAL O ANUAL)
     case "invoice.payment_succeeded": {
-      if (session.subscription) {
+      if (dataObject.subscription) {
         try {
-          const subscription = await stripe.subscriptions.retrieve(session.subscription);
+          const subscription = await stripe.subscriptions.retrieve(dataObject.subscription);
           const endsAt = new Date(subscription.current_period_end * 1000).toISOString();
+          const paidPriceId = subscription.items?.data[0]?.price?.id || subscription.metadata?.priceId;
+          const targetModule = getModuleFromPriceId(paidPriceId);
+          const rawEmail = dataObject.customer_email || subscription.metadata?.userEmail;
 
-          console.log(`🔄 Renovación automática procesada para la suscripción: ${session.subscription}`);
-
-          await query(
-            `UPDATE users 
-             SET premium = true, 
-                 subscription_ends_at = $1 
-             WHERE stripe_subscription_id = $2`,
-            [endsAt, session.subscription]
+          console.log(
+            `🔄 Renovación automática procesada: ${dataObject.subscription} | Módulo: ${targetModule}`
           );
-          console.log(`✅ Fecha de suscripción prorrogada hasta: ${endsAt}`);
+
+          if (targetModule === "shipping") {
+            await query(
+              `UPDATE users
+               SET shipping_access = true,
+                   shipping_expires_at = $1
+               WHERE stripe_subscription_id = $2 OR LOWER(email) = LOWER($3)`,
+              [endsAt, dataObject.subscription, rawEmail || ""]
+            );
+          } else if (targetModule === "excel") {
+            await query(
+              `UPDATE users
+               SET excel_access = true,
+                   excel_expires_at = $1
+               WHERE stripe_subscription_id = $2 OR LOWER(email) = LOWER($3)`,
+              [endsAt, dataObject.subscription, rawEmail || ""]
+            );
+          }
+          console.log(`✅ Fecha prorrogada hasta: ${endsAt}`);
         } catch (dbErr) {
           console.error("Error al renovar suscripción en Webhook:", dbErr);
         }
@@ -94,18 +177,34 @@ export async function POST(req) {
       break;
     }
 
+    // 3. CANCELACIÓN DEFINITIVA DE LA SUSCRIPCIÓN AL VENCER SU PERIODO
     case "customer.subscription.deleted": {
-      console.log(`🚫 Suscripción cancelada o expirada: ${session.id}`);
-
       try {
-        await query(
-          `UPDATE users 
-           SET premium = false, 
-               subscription_ends_at = NOW() 
-           WHERE stripe_subscription_id = $1`,
-          [session.id]
+        const deletedPriceId =
+          dataObject.items?.data[0]?.price?.id || dataObject.metadata?.priceId;
+        const targetModule = getModuleFromPriceId(deletedPriceId);
+
+        console.log(
+          `🚫 Suscripción cancelada/expirada: ${dataObject.id} | Módulo: ${targetModule}`
         );
-        console.log(`🔒 Acceso revocado para la suscripción cancelada: ${session.id}`);
+
+        if (targetModule === "shipping") {
+          await query(
+            `UPDATE users
+             SET shipping_access = false,
+                 shipping_expires_at = NOW()
+             WHERE stripe_subscription_id = $1`,
+            [dataObject.id]
+          );
+        } else if (targetModule === "excel") {
+          await query(
+            `UPDATE users
+             SET excel_access = false,
+                 excel_expires_at = NOW()
+             WHERE stripe_subscription_id = $1`,
+            [dataObject.id]
+          );
+        }
       } catch (dbErr) {
         console.error("Error al cancelar suscripción en Webhook:", dbErr);
       }
@@ -113,9 +212,8 @@ export async function POST(req) {
     }
 
     default:
-      console.log(`ℹ️ Evento de Stripe no controlado de forma específica: ${event.type}`);
+      console.log(`ℹ️ Evento de Stripe no controlado: ${event.type}`);
   }
 
-  // Respondemos con 200 OK para que Stripe sepa que la notificación fue recibida y no reintente
   return NextResponse.json({ received: true }, { status: 200 });
 }

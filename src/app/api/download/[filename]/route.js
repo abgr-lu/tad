@@ -35,9 +35,9 @@ export async function GET(request, { params }) {
       );
     }
 
-    // 2. Consulta de validación de suscripción en PostgreSQL (incluyendo u.email)
+    // 2. Consulta de validación de acceso a Excel en PostgreSQL
     const userQuery = `
-      SELECT u.id, u.email, u.super, u.premium, u.subscription_ends_at 
+      SELECT u.id, u.email, u.super, u.excel_access, u.excel_expires_at 
       FROM users u 
       JOIN sessions s ON u.id = s.user_id 
       WHERE s.session_token = $1
@@ -52,13 +52,14 @@ export async function GET(request, { params }) {
       );
     }
 
-    // 3. Verificación de fecha de vencimiento
+    // 3. Verificación estricta: Super Admin O (excel_access activo Y fecha posterior)
     const now = new Date();
-    const isExpired = !user.subscription_ends_at || new Date(user.subscription_ends_at) < now;
+    const hasValidExcelDate = user.excel_expires_at ? new Date(user.excel_expires_at) > now : false;
+    const canDownloadExcel = Boolean(user.super) || (Boolean(user.excel_access) && hasValidExcelDate);
 
-    if (!user.premium || isExpired) {
+    if (!canDownloadExcel) {
       return NextResponse.json(
-        { error: "An active subscription is required to download institutional financial models." },
+        { error: "An active Excel Platform subscription with a valid expiration date is required to download financial models." },
         { status: 403 }
       );
     }
@@ -72,18 +73,17 @@ export async function GET(request, { params }) {
 
       // 5. REGISTRO ÚNICO DE LA DESCARGA (CON FILTRO ANTI-DUPLICADOS DE 30 SEGUNDOS)
       try {
-        // Ignoramos si es una petición fantasma de pre-carga (prefetch) del navegador
         const purpose =
           request.headers.get('purpose') ||
           request.headers.get('sec-purpose') ||
           request.headers.get('x-moz') ||
           '';
+
         const isPrefetch = purpose.toLowerCase().includes('prefetch');
 
         if (!isPrefetch) {
           const userEmail = String(user.email || `User ID #${user.id}`).trim();
 
-          // Solo inserta la línea si el mismo usuario NO ha registrado este mismo archivo en los últimos 30 segundos
           await query(
             `INSERT INTO download_logs (user_name, model_name, downloaded_at)
              SELECT $1::varchar, $2::varchar, NOW()

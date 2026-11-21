@@ -1,4 +1,6 @@
+// src/app/dashboard/companies/[id]/page.jsx
 "use client";
+
 import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 
@@ -8,18 +10,52 @@ export default function CompaniesDashboard() {
   const [downloadingFile, setDownloadingFile] = useState(null);
   const [activeSector, setActiveSector] = useState("Tankers");
 
+  // Estados para el control de acceso estricto al módulo Excel
+  const [checkingAuth, setCheckingAuth] = useState(true);
+  const [isAuthorized, setIsAuthorized] = useState(false);
+
   const sectors = ["Tankers", "DB", "Master"];
 
-  // 1. CARGA DE DATOS DESDE LA API CON SECTORES
+  // 1. VERIFICACIÓN DE PERMISOS ANTES DE MOSTRAR LA PLATAFORMA
+  useEffect(() => {
+    const verifyAccess = async () => {
+      try {
+        const res = await fetch("/api/auth/verify-subscription", {
+          method: "POST",
+        });
+
+        if (res.ok) {
+          const authData = await res.json();
+          // Solo autoriza si es Super Admin O si tiene excel_access activo + fecha vigente
+          if (authData.super || authData.canAccessExcel) {
+            setIsAuthorized(true);
+          } else {
+            setIsAuthorized(false);
+          }
+        } else {
+          setIsAuthorized(false);
+        }
+      } catch (error) {
+        console.error("Error verifying Excel platform access:", error);
+        setIsAuthorized(false);
+      } finally {
+        setCheckingAuth(false);
+      }
+    };
+
+    verifyAccess();
+  }, []);
+
+  // 2. CARGA DE DATOS DESDE LA API CON SECTORES (SOLO SI ESTÁ AUTORIZADO)
   const loadCompanies = useCallback(async () => {
+    if (!isAuthorized) return;
     setLoading(true);
     try {
       const res = await fetch(`/api/admin/read?table=companies&limit=200`);
       const allData = await res.json();
-
       if (Array.isArray(allData)) {
         const filtered = allData
-          .filter(item => item.sector === activeSector)
+          .filter((item) => item.sector === activeSector)
           .sort((a, b) => a.id - b.id);
         setData(filtered);
       }
@@ -28,42 +64,40 @@ export default function CompaniesDashboard() {
     } finally {
       setLoading(false);
     }
-  }, [activeSector]);
+  }, [activeSector, isAuthorized]);
 
   useEffect(() => {
-    loadCompanies();
-  }, [loadCompanies]);
+    if (isAuthorized) {
+      loadCompanies();
+    }
+  }, [isAuthorized, loadCompanies]);
 
   // Función auxiliar para formatear la fecha a estilo inglés, sin segundos y sin la "T"
   const formatDate = (dateString) => {
-    if (!dateString) return '-';
+    if (!dateString) return "-";
     try {
       const date = new Date(dateString);
       if (isNaN(date.getTime())) return dateString;
-
-      return new Intl.DateTimeFormat('en-US', {
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric',
-        hour: 'numeric',
-        minute: 'numeric',
-        hour12: true
+      return new Intl.DateTimeFormat("en-US", {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+        hour: "numeric",
+        minute: "numeric",
+        hour12: true,
       }).format(date);
     } catch (e) {
       return dateString;
     }
   };
 
-  // 2. DESCARGA SEGURA DE ARCHIVOS (BLOB) OPTIMIZADA
+  // 3. DESCARGA SEGURA DE ARCHIVOS (BLOB) OPTIMIZADA
   const handleDownload = async (filename) => {
     if (!filename) return;
-
     try {
       setDownloadingFile(filename);
-
       const res = await fetch(`/api/download/${encodeURIComponent(filename)}`);
-      
-      // Si el servidor detecta que la suscripción caducó o no hay sesión
+
       if (!res.ok) {
         let errorMessage = "Unable to download file.";
         try {
@@ -84,28 +118,22 @@ export default function CompaniesDashboard() {
         return;
       }
 
-      // Convertimos la respuesta binaria en un objeto Blob
       const blob = await res.blob();
       const url = window.URL.createObjectURL(blob);
-      
-      // Creamos el elemento de anclaje temporal para disparar la descarga
-      const a = document.createElement('a');
-      a.style.display = 'none';
+
+      const a = document.createElement("a");
+      a.style.display = "none";
       a.href = url;
-      a.download = filename; 
+      a.download = filename;
       document.body.appendChild(a);
       a.click();
-      
-      // DIFERIR LA LIMPIEZA:
-      // Dejamos 200ms para que el navegador y sus extensiones procesen el mensaje
-      // antes de destruir la URL temporal en memoria y retirar el nodo del DOM.
+
       setTimeout(() => {
         window.URL.revokeObjectURL(url);
         if (a.parentNode) {
           document.body.removeChild(a);
         }
       }, 200);
-      
     } catch (error) {
       console.error("Download function error:", error);
       alert("Connection error during download.");
@@ -114,9 +142,50 @@ export default function CompaniesDashboard() {
     }
   };
 
+  // PANTALLA DE CARGA MIENTRAS SE VERIFICA LA SUSCRIPCIÓN
+  if (checkingAuth) {
+    return (
+      <div className="min-h-[60vh] flex flex-col items-center justify-center gap-3 text-slate-400">
+        <span className="inline-block animate-spin rounded-full h-7 w-7 border-2 border-blue-500 border-t-transparent" />
+        <span className="text-xs font-mono tracking-widest uppercase">
+          Verifying Excel Platform Access...
+        </span>
+      </div>
+    );
+  }
+
+  // PANTALLA DE ACCESO RESTRINGIDO SI NO CUMPLE LAS CONDICIONES
+  if (!isAuthorized) {
+    return (
+      <div className="max-w-2xl mx-auto mt-12 p-8 bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-lg text-center space-y-5">
+        <div className="w-14 h-14 mx-auto rounded-full bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-500 text-2xl font-black">
+          !
+        </div>
+        <h2 className="text-xl sm:text-2xl font-[900] tracking-tight text-slate-900 dark:text-white uppercase">
+          Access Restricted
+        </h2>
+        <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed max-w-md mx-auto">
+          Your current plan does not include active access to the{" "}
+          <span className="font-bold text-slate-900 dark:text-white">
+            Excel Financial Modeling Platform
+          </span>
+          . Please contact support or upgrade your subscription to unlock institutional Excel models.
+        </p>
+        <div className="pt-2">
+          <Link
+            href="/dashboard"
+            className="inline-flex items-center justify-center bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs uppercase tracking-wider px-6 py-3 rounded-xl transition-colors"
+          >
+            &larr; Back to Dashboard
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  // CONTENIDO AUTORIZADO DE LA PLATAFORMA EXCEL
   return (
     <div className="space-y-8 max-w-5xl mx-auto animate-fade-in pb-12">
-      
       {/* CABECERA CORPORATIVA */}
       <header className="border-b border-slate-200 dark:border-slate-800 pb-5">
         <h1 className="text-2xl sm:text-3xl font-[900] tracking-tighter text-slate-900 dark:text-white uppercase italic">
@@ -156,24 +225,24 @@ export default function CompaniesDashboard() {
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 text-sm font-medium">
               {data.length > 0 ? (
                 data.map((company) => (
-                  <tr 
-                    key={company.id} 
+                  <tr
+                    key={company.id}
                     className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors duration-150 group"
                   >
-                    {/* NOMBRE DE LA EMPRESA (ENLACE AL PERFIL) */}
+                    {/* NOMBRE DE LA EMPRESA */}
                     <td className="py-4 px-6">
-                      <Link 
+                      <Link
                         href={`/dashboard/companies/${company.id}`}
                         className="font-black text-slate-900 dark:text-white tracking-tight hover:text-blue-600 dark:hover:text-blue-400 transition-colors block"
                       >
                         {company.name}
                       </Link>
                     </td>
-                    
+
                     {/* TICKER */}
                     <td className="py-4 px-6 font-mono text-xs">
                       <span className="text-blue-600 dark:text-blue-400 bg-blue-500/10 border border-blue-500/20 px-2.5 py-1 rounded-md font-bold tracking-wide">
-                        {company.ticket_1 || '-'}
+                        {company.ticket_1 || "-"}
                       </span>
                     </td>
 
@@ -183,11 +252,11 @@ export default function CompaniesDashboard() {
                         {formatDate(company.created_at)}
                       </span>
                     </td>
-                    
+
                     {/* BOTÓN DE DESCARGA O ESTADO */}
                     <td className="py-4 px-6">
                       {company.excel_path ? (
-                        <button 
+                        <button
                           onClick={() => handleDownload(company.excel_path)}
                           disabled={downloadingFile === company.excel_path}
                           className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-xs font-black tracking-wider uppercase bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 hover:bg-emerald-500/20 disabled:opacity-50 transition-all cursor-pointer"
@@ -233,9 +302,7 @@ export default function CompaniesDashboard() {
       </div>
 
       {/* PIE DE PÁGINA */}
-      <footer className="text-[10px] font-mono text-slate-400 dark:text-slate-500 tracking-wider uppercase flex items-center gap-2">
-      </footer>
-
+      <footer className="text-[10px] font-mono text-slate-400 dark:text-slate-500 tracking-wider uppercase flex items-center gap-2"></footer>
     </div>
   );
 }

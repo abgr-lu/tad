@@ -1,44 +1,77 @@
-import { NextResponse } from 'next/server';
-import Stripe from 'stripe';
-import { query as db } from '@/lib/db';
+// src/app/api/checkout/route.js
+import { NextResponse } from "next/server";
+import { cookies } from "next/headers";
+import Stripe from "stripe";
+import { query as db } from "@/lib/db";
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
 
 export async function POST(req) {
   try {
-    const { priceId, email, mode = 'subscription' } = await req.json();
+    const { priceId, email: bodyEmail, mode = "subscription" } = await req.json();
 
     if (!priceId) {
-      return NextResponse.json({ error: 'Se requiere el ID del precio' }, { status: 400 });
+      return NextResponse.json({ error: "Se requiere el ID del precio" }, { status: 400 });
     }
 
-    // Verificamos si el usuario ya existe en nuestra base de datos
-    const userCheck = await db('SELECT id FROM users WHERE email = $1', [email]);
-    const isExistingUser = userCheck.rows.length > 0;
+    // 1. Obtener usuario desde la cookie de sesión (o por el email recibido)
+    let user = null;
+    const cookieStore = await cookies();
+    const token = cookieStore.get("session_token")?.value;
 
-    // Redirección inteligente post-pago
-    let successUrl;
-    if (isExistingUser) {
-      // Renovación: Ruta invisible para actualizar cuenta
-      successUrl = `${process.env.NEXT_PUBLIC_APP_URL}/api/renew-success?session_id={CHECKOUT_SESSION_ID}`;
-    } else {
-      // Nuevo usuario: Pantalla para crear contraseña
-      successUrl = `${process.env.NEXT_PUBLIC_APP_URL}/setup-account?session_id={CHECKOUT_SESSION_ID}`;
+    if (token) {
+      const sessionRes = await db(
+        `SELECT u.id, u.email FROM users u JOIN sessions s ON u.id = s.user_id WHERE s.session_token = $1 LIMIT 1`,
+        [token]
+      );
+      user = sessionRes.rows[0] || null;
     }
 
+    if (!user && bodyEmail) {
+      const userCheck = await db("SELECT id, email FROM users WHERE LOWER(email) = LOWER($1) LIMIT 1", [bodyEmail]);
+      user = userCheck.rows[0] || null;
+    }
+
+    const customerEmail = user?.email || bodyEmail;
+    const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
+
+    const successUrl = user
+      ? `${baseUrl}/dashboard?checkout=success&session_id={CHECKOUT_SESSION_ID}`
+      : `${baseUrl}/setup-account?session_id={CHECKOUT_SESSION_ID}`;
+
+    const cancelUrl = user ? `${baseUrl}/dashboard` : `${baseUrl}/`;
+
+    // 2. Crear sesión recurrente en Stripe pasando metadata en la sesión y en la suscripción
     const session = await stripe.checkout.sessions.create({
-      locale: 'en',
-      mode: mode,
-      payment_method_types: ['card'],
-      customer_email: email,
+      locale: "en",
+      mode,
+      payment_method_types: ["card"],
+      ...(customerEmail ? { customer_email: customerEmail } : {}),
+      client_reference_id: user?.id ? String(user.id) : undefined,
       line_items: [{ price: priceId, quantity: 1 }],
+      metadata: {
+        userId: user?.id ? String(user.id) : "",
+        userEmail: customerEmail || "",
+        priceId,
+      },
+      ...(mode === "subscription"
+        ? {
+            subscription_data: {
+              metadata: {
+                userId: user?.id ? String(user.id) : "",
+                userEmail: customerEmail || "",
+                priceId,
+              },
+            },
+          }
+        : {}),
       success_url: successUrl,
-      cancel_url: `${process.env.NEXT_PUBLIC_APP_URL}/`,
+      cancel_url: cancelUrl,
     });
 
     return NextResponse.json({ url: session.url }, { status: 200 });
   } catch (error) {
-    console.error('Error al crear la sesión de Stripe:', error);
-    return NextResponse.json({ error: 'Error interno del servidor' }, { status: 500 });
+    console.error("Error al crear la sesión de Stripe:", error);
+    return NextResponse.json({ error: "Error interno del servidor" }, { status: 500 });
   }
 }
