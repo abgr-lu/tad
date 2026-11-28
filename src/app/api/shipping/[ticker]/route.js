@@ -4,7 +4,6 @@ import { query } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
-// Respaldos de seguridad en caso de que la tabla fx_rates aún no tenga el registro
 const DEFAULT_FX_FALLBACK = {
   USD: 1,
   EUR: 0.925,
@@ -44,7 +43,6 @@ export async function GET(request, { params }) {
       : "USD";
     const lookupCurrency = normalizedCurrency === "EURO" ? "EUR" : normalizedCurrency;
 
-    // Obtener tipo de cambio (1 USD = X moneda local) si no es USD
     let fxRate = 1;
     let fxUpdatedAt = null;
 
@@ -92,11 +90,15 @@ export async function GET(request, { params }) {
     fleetRows.forEach((f) => {
       if (!activeQuarters.includes(f.quarter)) return;
       const vType = f.vessel_type;
+      const rawUnit = String(f.pricing_unit || "day").trim().toLowerCase();
+      const unit = rawUnit === "teu" || rawUnit === "ffe" ? rawUnit : "day";
+
       if (!vesselMap.has(vType)) {
         vesselMap.set(vType, {
           type: vType,
-          minTce: 5000,
-          maxTce: 200000,
+          pricingUnit: unit,
+          minTce: unit === "day" ? 5000 : 200,
+          maxTce: unit === "day" ? 200000 : 6000,
           countByQuarter: {},
           daysByQuarter: {},
           defaultTceByQuarter: {},

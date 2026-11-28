@@ -1,89 +1,295 @@
 // src/app/page.jsx
 "use client";
+
+import { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import Footer from "./components/footer";
 
 const Icons = {
   Chart: () => (
-    <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+    <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.75}>
       <path strokeLinecap="round" strokeLinejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z" />
     </svg>
   ),
   Lightning: () => (
-    <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+    <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.75}>
       <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 13.5l10.5-11.25L12 10.5h8.25L9.75 21.75 12 13.5H3.75z" />
     </svg>
   ),
   Shield: () => (
-    <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+    <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.75}>
       <path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z" />
     </svg>
   ),
   Headset: () => (
-    <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+    <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.75}>
       <path strokeLinecap="round" strokeLinejoin="round" d="M12 20.25c4.97 0 9-3.694 9-8.25s-4.03-8.25-9-8.25S3 7.43 3 12c0 2.104.859 4.023 2.273 5.48.432.447.74 1.04.586 1.641a4.483 4.483 0 01-.923 1.785A5.969 5.969 0 006 21c1.282 0 2.47-.402 3.445-1.087.81.22 1.668.337 2.555.337z" />
     </svg>
   ),
 };
 
+const TICKER_ITEMS = [
+  { label: "UNIVERSE", value: "50+ LISTED EQUITIES", badge: "LIVE" },
+  { label: "SEGMENTS", value: "TANKERS · DRY BULK · LNG · LPG · CONTAINERS · OFFSHORE · CAR CARRIERS", badge: "ALL-IN-ONE" },
+  { label: "VALUATION ENGINE", value: "P/NAV · ADJ. EV/EBITDA · FCF YIELD · DIVIDEND PROJECTION", badge: "REAL-TIME" },
+  { label: "SCENARIO SIMULATOR", value: "CUSTOM TCE & DAYRATE STRESS TESTING", badge: "INTERACTIVE" },
+];
+
+const TICKER_CSS = `
+  @keyframes ouriosTickerScroll {
+    0% {
+      transform: translate3d(0, 0, 0);
+    }
+    100% {
+      transform: translate3d(-50%, 0, 0);
+    }
+  }
+  .ourios-ticker-track {
+    animation: ouriosTickerScroll 38s linear infinite;
+    will-change: transform;
+  }
+  .ourios-ticker-track:hover {
+    animation-play-state: paused;
+  }
+`;
+
 export default function LandingPage() {
+  const [mousePos, setMousePos] = useState({ x: 50, y: 30 });
+
+  const handleMouseMove = (e) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = ((e.clientX - rect.left) / rect.width) * 100;
+    const y = ((e.clientY - rect.top) / rect.height) * 100;
+    setMousePos({ x, y });
+  };
+
   return (
-    <div className="dark min-h-screen flex flex-col">
-      <main className="relative flex-1 w-full bg-[#03152E] font-sans selection:bg-blue-500/35 overflow-hidden flex flex-col">
-        {/* FONDO PRINCIPAL CON LA IMAGEN ANTERIOR DE OURIOS */}
+    <div className="dark min-h-screen flex flex-col bg-[#020C1B]">
+      {/* CSS nativo sin styled-jsx para evitar cualquier mismatch de hidratación */}
+      <style dangerouslySetInnerHTML={{ __html: TICKER_CSS }} />
+
+      <main
+        onMouseMove={handleMouseMove}
+        className="relative flex-1 w-full bg-[#020E21] font-sans selection:bg-amber-400/30 selection:text-amber-200 overflow-hidden flex flex-col"
+      >
+        {/* 1. CAPAS DE FONDO CINEMATOGRÁFICO */}
         <div
-          className="absolute inset-0 z-0 bg-cover bg-center bg-no-repeat opacity-75 pointer-events-none"
+          className="absolute inset-0 z-0 bg-cover bg-center bg-no-repeat opacity-65 scale-105 transition-transform duration-1000 pointer-events-none"
           style={{ backgroundImage: `url('/background-ourios.jfif')` }}
         />
-        <div className="absolute inset-0 z-0 bg-gradient-to-b from-[#02142B]/80 via-[#041D3F]/65 to-[#021024]/90 pointer-events-none" />
 
-        {/* NAVEGACIÓN SUPERIOR */}
-        <nav className="relative z-50 flex flex-col sm:flex-row justify-between items-center px-6 md:px-12 py-6 gap-4">
+        {/* Degradado profundo con contraste editorial */}
+        <div className="absolute inset-0 z-0 bg-gradient-to-b from-[#010B19]/85 via-[#031630]/75 to-[#010914]/95 pointer-events-none" />
+
+        {/* Cuadrícula técnica sutil estilo terminal marítimo */}
+        <div
+          className="absolute inset-0 z-0 opacity-[0.07] pointer-events-none"
+          style={{
+            backgroundImage:
+              "linear-gradient(to right, rgba(148, 163, 184, 0.5) 1px, transparent 1px), linear-gradient(to bottom, rgba(148, 163, 184, 0.5) 1px, transparent 1px)",
+            backgroundSize: "48px 48px",
+          }}
+        />
+
+        {/* Foco de luz interactivo que sigue el cursor */}
+        <div
+          className="absolute inset-0 z-0 pointer-events-none transition-opacity duration-300"
+          style={{
+            background: `radial-gradient(650px circle at ${mousePos.x}% ${mousePos.y}%, rgba(56, 189, 248, 0.12), rgba(251, 191, 36, 0.04) 40%, transparent 75%)`,
+          }}
+        />
+
+        {/* Orbes ambientales fijos */}
+        <div className="absolute -top-32 -left-32 w-96 h-96 bg-blue-500/20 rounded-full blur-[120px] pointer-events-none" />
+        <div className="absolute top-1/3 -right-32 w-96 h-96 bg-amber-500/10 rounded-full blur-[130px] pointer-events-none" />
+
+        {/* 2. CINTA SUPERIOR DE MERCADO EN MOVIMIENTO CONTINUO */}
+        <div className="relative z-50 w-full bg-[#010916]/95 border-b border-blue-400/20 backdrop-blur-md overflow-hidden py-2.5 select-none">
+          <div className="pointer-events-none absolute inset-y-0 left-0 w-12 bg-gradient-to-r from-[#010916] to-transparent z-10" />
+          <div className="pointer-events-none absolute inset-y-0 right-0 w-12 bg-gradient-to-l from-[#010916] to-transparent z-10" />
+
+          <div className="ourios-ticker-track flex w-max items-center">
+            {[...TICKER_ITEMS, ...TICKER_ITEMS, ...TICKER_ITEMS, ...TICKER_ITEMS].map(
+              (item, idx) => (
+                <div
+                  key={idx}
+                  className="inline-flex items-center gap-2.5 text-[11px] tracking-wider whitespace-nowrap px-5"
+                >
+                  <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-amber-400/10 border border-amber-400/35 text-amber-300 font-bold text-[9px]">
+                    <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
+                    {item.badge}
+                  </span>
+                  <span className="text-slate-400 font-bold">{item.label}:</span>
+                  <span className="text-slate-100 font-semibold">{item.value}</span>
+                  <span className="text-blue-400/40 pl-5">&bull;</span>
+                </div>
+              )
+            )}
+          </div>
+        </div>
+
+        {/* 3. NAVEGACIÓN SUPERIOR */}
+        <nav className="relative z-50 w-full max-w-6xl mx-auto flex flex-col sm:flex-row justify-between items-center px-6 md:px-10 py-6 gap-4">
           <div className="flex items-center">
             <Image
               src="/logo.png"
               alt="Ourios Analytics Logo"
-              width={200}
-              height={60}
+              width={210}
+              height={64}
               priority
               style={{ width: "auto" }}
-              className="h-9 sm:h-10 md:h-12 object-contain transition-transform duration-200 hover:scale-[1.02]"
+              className="h-10 sm:h-11 md:h-12 object-contain drop-shadow-[0_4px_16px_rgba(0,0,0,0.5)] transition-transform duration-300 hover:scale-[1.03]"
             />
           </div>
-          <div className="flex items-center gap-4">
+
+          <div className="flex items-center gap-3 sm:gap-5">
             <Link
               href="/signin"
-              className="text-white hover:text-amber-400 font-bold text-xs tracking-widest uppercase transition-colors px-4 py-2"
+              className="text-slate-200 hover:text-amber-300 font-bold text-xs tracking-widest uppercase transition-all px-4 py-2.5 rounded-full border border-white/10 hover:border-amber-400/40 bg-white/[0.03] backdrop-blur-sm"
             >
               Sign In
             </Link>
             <Link
               href="/signup"
-              className="inline-flex items-center justify-center bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 px-6 py-2.5 rounded-full font-black text-xs tracking-wider hover:from-amber-300 hover:to-amber-400 transition-all shadow-lg shadow-amber-500/25 uppercase cursor-pointer"
+              className="group relative inline-flex items-center justify-center gap-2 bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 text-slate-950 px-6 py-2.5 rounded-full font-black text-xs tracking-wider hover:from-amber-200 hover:to-amber-400 transition-all shadow-[0_0_25px_rgba(251,191,36,0.35)] hover:shadow-[0_0_35px_rgba(251,191,36,0.6)] uppercase cursor-pointer"
             >
-              Free Trial
+              <span>Free Trial</span>
+              <span className="transition-transform duration-200 group-hover:translate-x-0.5">
+                &rarr;
+              </span>
             </Link>
           </div>
         </nav>
 
-        {/* CONTENIDO HERO (Ancho equilibrado max-w-5xl para tarjetas más compactas) */}
-        <div className="relative z-10 flex-1 flex flex-col items-center px-4 pt-6 pb-16 w-full max-w-5xl mx-auto">
-          <div className="w-full text-left mb-12">
-            <h1 className="text-4xl sm:text-5xl lg:text-6xl font-[900] text-white leading-tight tracking-tight drop-shadow-sm">
-              Shipping Analytics <br />
-              <span className="text-amber-400">for Investors</span>
-            </h1>
-            <p className="mt-3 text-sm sm:text-base md:text-lg text-slate-200 font-medium max-w-xl drop-shadow-sm">
-              Market data, financial models, professional insights and interactive simulator, all-in-one integrated platform.
-            </p>
+        {/* 4. CONTENIDO HERO + PREVIEW TERMINAL (CENTRADO EN MÓVIL/TABLET, ALINEADO EN ESCRITORIO) */}
+        <div className="relative z-10 flex-1 flex flex-col items-center px-6 md:px-10 pt-4 pb-16 w-full max-w-6xl mx-auto">
+          <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center mb-14">
+            {/* COLUMNA IZQUIERDA: TITULAR Y PROPUESTA DE VALOR */}
+            <div className="lg:col-span-7 flex flex-col items-center text-center lg:items-start lg:text-left">
+              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-blue-500/10 border border-blue-400/30 backdrop-blur-md mb-5">
+                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
+                <span className="text-[11px] font-bold tracking-widest uppercase text-blue-200">
+                  Institutional Maritime Intelligence
+                </span>
+              </div>
+
+              <h1 className="text-4xl sm:text-5xl lg:text-[58px] font-[900] text-white leading-[1.08] tracking-tight drop-shadow-[0_4px_24px_rgba(0,0,0,0.6)]">
+                Shipping Analytics{" "}
+                <span className="block mt-1 bg-gradient-to-r from-amber-200 via-amber-400 to-amber-500 bg-clip-text text-transparent">
+                  for Investors
+                </span>
+              </h1>
+
+              <p className="mt-5 text-sm sm:text-base md:text-lg text-slate-200/95 font-medium max-w-xl leading-relaxed drop-shadow-sm">
+                Market data, financial models, professional insights and interactive simulator, all-in-one integrated platform.
+              </p>
+
+              {/* MINI MÉTRICAS DE CREDIBILIDAD */}
+              <div className="mt-7 w-full flex flex-wrap items-center justify-center lg:justify-start gap-5 sm:gap-6 pt-5 border-t border-white/10">
+                <div className="text-center lg:text-left">
+                  <div className="text-xl sm:text-2xl font-black text-white tracking-tight">
+                    50<span className="text-amber-400">+</span>
+                  </div>
+                  <div className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">
+                    Global Shipping Stocks
+                  </div>
+                </div>
+                <div className="h-8 w-px bg-white/10" />
+                <div className="text-center lg:text-left">
+                  <div className="text-xl sm:text-2xl font-black text-white tracking-tight">
+                    7<span className="text-blue-400"> Sectors</span>
+                  </div>
+                  <div className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">
+                    Tankers · Bulk · Gas · Offshore
+                  </div>
+                </div>
+                <div className="h-8 w-px bg-white/10 hidden sm:block" />
+                <div className="hidden sm:block text-center lg:text-left">
+                  <div className="text-xl sm:text-2xl font-black text-emerald-400 tracking-tight">
+                    Live TCE
+                  </div>
+                  <div className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">
+                    Dynamic Valuation Engine
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* COLUMNA DERECHA: TARJETA VISUAL DE TERMINAL INTERACTIVO */}
+            <div className="lg:col-span-5 w-full max-w-md mx-auto lg:max-w-none">
+              <div className="relative rounded-2xl bg-gradient-to-b from-[#0C2342]/90 to-[#061529]/95 border border-blue-400/30 p-5 shadow-[0_20px_50px_rgba(0,0,0,0.65)] backdrop-blur-xl">
+                <div className="absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-amber-400/70 to-transparent" />
+
+                <div className="flex items-center justify-between pb-3.5 mb-4 border-b border-white/10">
+                  <div className="flex items-center gap-2">
+                    <span className="w-2.5 h-2.5 rounded-full bg-rose-500/80" />
+                    <span className="w-2.5 h-2.5 rounded-full bg-amber-400/80" />
+                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-400/80" />
+                    <span className="ml-2 text-[11px] font-bold tracking-wider uppercase text-slate-300">
+                      Valuation Terminal
+                    </span>
+                  </div>
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                    NAV &amp; FCF MODEL
+                  </span>
+                </div>
+
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between p-2.5 rounded-xl bg-white/[0.03] border border-white/5 hover:border-blue-400/30 transition-colors">
+                    <div>
+                      <div className="text-[11px] text-slate-400 font-semibold">Fleet Net Asset Value</div>
+                      <div className="text-sm font-extrabold text-white">P / NAV Multiple</div>
+                    </div>
+                    <div className="text-right">
+                      <div className="text-sm font-black text-amber-400">0.78x</div>
+                      <div className="text-[10px] text-emerald-400 font-semibold">22% Discount to NAV</div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between p-2.5 rounded-xl bg-white/[0.03] border border-white/5 hover:border-blue-400/30 transition-colors">
+                    <div>
+                      <div className="text-[11px] text-slate-400 font-semibold">Forward 4Q Cash Generation</div>
+                      <div className="text-sm font-extrabold text-white">Adjusted EV / EBITDA</div>
+                    </div>
+                    <div className="text-right">
+                      <div className="text-sm font-black text-blue-300">3.4x</div>
+                      <div className="text-[10px] text-slate-300 font-semibold">Net Debt Adjusted</div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between p-2.5 rounded-xl bg-white/[0.03] border border-white/5 hover:border-blue-400/30 transition-colors">
+                    <div>
+                      <div className="text-[11px] text-slate-400 font-semibold">Shareholder Return</div>
+                      <div className="text-sm font-extrabold text-white">Projected Dividend Yield</div>
+                    </div>
+                    <div className="text-right">
+                      <div className="text-sm font-black text-emerald-400">14.6%</div>
+                      <div className="text-[10px] text-amber-300 font-semibold">Interactive Rate Slider</div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="mt-4 pt-3.5 border-t border-white/10">
+                  <div className="flex justify-between text-[11px] font-bold mb-1.5">
+                    <span className="text-slate-300">TCE Rate Sensitivity</span>
+                    <span className="text-amber-400">$48,500 / day</span>
+                  </div>
+                  <div className="w-full h-2 rounded-full bg-slate-800 overflow-hidden p-0.5">
+                    <div className="h-full w-3/4 rounded-full bg-gradient-to-r from-blue-500 via-cyan-400 to-amber-400" />
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
 
-          {/* GRID DE MÓDULOS */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 w-full">
+          {/* 5. GRID DE MÓDULOS PRINCIPALES */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-7 w-full">
             {/* TARJETA 1: SHIPPING MODULE */}
-            <div className="bg-[#0B1E38]/90 backdrop-blur-md rounded-2xl shadow-xl border border-blue-500/20 overflow-hidden flex flex-col transition-all duration-300 hover:border-blue-400/50 hover:-translate-y-1">
-              <div className="relative h-44 bg-[#072142] flex overflow-hidden">
+            <div className="group relative bg-[#081A33]/85 backdrop-blur-xl rounded-2xl shadow-[0_15px_40px_rgba(0,0,0,0.45)] border border-blue-400/20 overflow-hidden flex flex-col transition-all duration-300 hover:border-amber-400/50 hover:-translate-y-1.5 hover:shadow-[0_22px_50px_rgba(2,132,199,0.22)]">
+              <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-blue-400 to-transparent opacity-70 group-hover:via-amber-400 transition-all" />
+
+              <div className="relative h-48 bg-[#061C38] flex overflow-hidden">
                 <div className="relative w-1/2 h-full overflow-hidden">
                   <Image
                     src="/Shipping_module.jfif"
@@ -91,23 +297,31 @@ export default function LandingPage() {
                     fill
                     sizes="(max-width: 768px) 50vw, 280px"
                     priority
-                    className="object-cover transition-transform duration-500 hover:scale-105 pointer-events-none"
+                    className="object-cover transition-transform duration-700 ease-out group-hover:scale-110 pointer-events-none"
                     style={{
                       objectPosition: "80% center",
                     }}
                   />
+                  <div className="absolute inset-0 bg-gradient-to-r from-transparent via-transparent to-[#061C38]" />
                 </div>
-                <div className="w-1/2 h-full bg-[#072142] flex items-center justify-center px-4">
+
+                <div className="w-1/2 h-full bg-[#061C38] flex flex-col items-center justify-center px-4 relative">
+                  <span className="mb-2 text-[9px] font-extrabold tracking-widest uppercase px-2.5 py-0.5 rounded-full bg-blue-500/15 text-blue-300 border border-blue-400/30">
+                    Interactive SaaS
+                  </span>
                   <h3 className="text-white text-xl sm:text-2xl font-[900] leading-tight uppercase tracking-tight text-center">
                     Shipping
                     <br />
                     <span className="text-white">Companies</span>
                     <br />
-                    <span className="text-blue-400">Module</span>
+                    <span className="bg-gradient-to-r from-blue-300 to-cyan-300 bg-clip-text text-transparent">
+                      Module
+                    </span>
                   </h3>
                 </div>
               </div>
-              <div className="p-6 text-center bg-slate-900/60 flex-1 flex items-center justify-center border-t border-blue-500/10">
+
+              <div className="p-6 text-center bg-gradient-to-b from-slate-900/70 to-slate-950/90 flex-1 flex flex-col items-center justify-center border-t border-blue-400/15">
                 <p className="text-slate-200 font-medium text-xs sm:text-sm leading-relaxed">
                   Track and analyze key shipping companies with comprehensive financial, market data and interactive simulator.
                 </p>
@@ -115,8 +329,10 @@ export default function LandingPage() {
             </div>
 
             {/* TARJETA 2: EXCEL PLATFORM */}
-            <div className="bg-[#0B1E38]/90 backdrop-blur-md rounded-2xl shadow-xl border border-blue-500/20 overflow-hidden flex flex-col transition-all duration-300 hover:border-blue-400/50 hover:-translate-y-1">
-              <div className="relative h-44 bg-[#072142] flex overflow-hidden">
+            <div className="group relative bg-[#081A33]/85 backdrop-blur-xl rounded-2xl shadow-[0_15px_40px_rgba(0,0,0,0.45)] border border-blue-400/20 overflow-hidden flex flex-col transition-all duration-300 hover:border-amber-400/50 hover:-translate-y-1.5 hover:shadow-[0_22px_50px_rgba(251,191,36,0.16)]">
+              <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-amber-400 to-transparent opacity-70 group-hover:via-blue-400 transition-all" />
+
+              <div className="relative h-48 bg-[#061C38] flex overflow-hidden">
                 <div className="relative w-1/2 h-full overflow-hidden">
                   <Image
                     src="/excel_platform.jfif"
@@ -124,20 +340,28 @@ export default function LandingPage() {
                     fill
                     sizes="(max-width: 768px) 50vw, 280px"
                     priority
-                    className="object-cover object-[22%_center] contrast-[1.06] brightness-[1.02] transition-transform duration-500 hover:scale-105 pointer-events-none"
+                    className="object-cover object-[22%_center] contrast-[1.06] brightness-[1.02] transition-transform duration-700 ease-out group-hover:scale-110 pointer-events-none"
                   />
+                  <div className="absolute inset-0 bg-gradient-to-r from-transparent via-transparent to-[#061C38]" />
                 </div>
-                <div className="w-1/2 h-full bg-[#072142] flex items-center justify-center px-4">
+
+                <div className="w-1/2 h-full bg-[#061C38] flex flex-col items-center justify-center px-4 relative">
+                  <span className="mb-2 text-[9px] font-extrabold tracking-widest uppercase px-2.5 py-0.5 rounded-full bg-amber-400/15 text-amber-300 border border-amber-400/30">
+                    Institutional Models
+                  </span>
                   <h3 className="text-white text-xl sm:text-2xl font-[900] leading-tight uppercase tracking-tight text-center">
                     Excel
                     <br />
                     <span className="text-white">Financial</span>
                     <br />
-                    <span className="text-blue-400">Platform</span>
+                    <span className="bg-gradient-to-r from-amber-300 to-amber-500 bg-clip-text text-transparent">
+                      Platform
+                    </span>
                   </h3>
                 </div>
               </div>
-              <div className="p-6 text-center bg-slate-900/60 flex-1 flex items-center justify-center border-t border-blue-500/10">
+
+              <div className="p-6 text-center bg-gradient-to-b from-slate-900/70 to-slate-950/90 flex-1 flex flex-col items-center justify-center border-t border-blue-400/15">
                 <p className="text-slate-200 font-medium text-xs sm:text-sm leading-relaxed">
                   Download professional Excel financial models for listed shipping companies.
                 </p>
@@ -145,59 +369,76 @@ export default function LandingPage() {
             </div>
           </div>
 
-          {/* BANNER FIJO CON BOTÓN AMARILLO INTERACTIVO INDEPENDIENTE */}
+          {/* 6. BANNER CTA PREMIUM CON EFECTO SHIMMER */}
           <Link
             href="/signup"
-            className="group w-full mt-10 relative block rounded-2xl overflow-hidden shadow-2xl border-2 border-[#D4AF37]/70 bg-gradient-to-r from-[#01142B] via-[#032B5E] to-[#011833] transition-all duration-300 hover:shadow-blue-500/20"
+            className="group w-full mt-11 relative block rounded-2xl overflow-hidden shadow-[0_20px_50px_rgba(0,0,0,0.6)] border border-amber-400/60 bg-gradient-to-r from-[#021226] via-[#042A58] to-[#02142B] transition-all duration-300 hover:border-amber-300 hover:shadow-[0_20px_60px_rgba(251,191,36,0.22)]"
           >
-            <div className="relative w-full h-[95px] sm:h-[120px] md:h-[135px] flex items-center justify-center px-4 overflow-hidden">
-              {/* Efecto planeta tierra en el extremo izquierdo */}
-              <div className="absolute -left-12 -top-12 sm:-left-16 sm:-top-16 w-48 sm:w-64 h-48 sm:h-64 rounded-full bg-gradient-to-br from-cyan-400/40 via-blue-500/20 to-transparent blur-xl pointer-events-none" />
-              <div className="absolute left-0 inset-y-0 w-1/3 bg-[radial-gradient(ellipse_at_left,_var(--tw-gradient-stops))] from-sky-400/25 via-transparent to-transparent pointer-events-none" />
+            <div className="relative w-full h-[105px] sm:h-[125px] md:h-[140px] flex items-center justify-center px-6 overflow-hidden">
+              <div className="absolute -left-12 -top-12 sm:-left-16 sm:-top-16 w-52 sm:w-72 h-52 sm:h-72 rounded-full bg-gradient-to-br from-cyan-400/45 via-blue-500/20 to-transparent blur-xl pointer-events-none group-hover:scale-110 transition-transform duration-700" />
+              <div className="absolute left-0 inset-y-0 w-1/3 bg-[radial-gradient(ellipse_at_left,_var(--tw-gradient-stops))] from-sky-400/30 via-transparent to-transparent pointer-events-none" />
+              <div className="absolute right-0 inset-y-0 w-1/4 bg-[radial-gradient(ellipse_at_right,_var(--tw-gradient-stops))] from-amber-400/15 via-transparent to-transparent pointer-events-none" />
 
-              {/* Botón amarillo que se expande en hover */}
-              <div className="relative z-10 inline-flex items-center justify-center gap-3 bg-gradient-to-b from-[#FFC83B] via-[#FFAE00] to-[#E69500] text-[#021F45] px-8 sm:px-12 py-3.5 sm:py-4 rounded-full shadow-[0_6px_20px_rgba(255,174,0,0.35)] border border-amber-200/50 transform transition-transform duration-300 ease-out group-hover:scale-105 group-hover:shadow-[0_8px_25px_rgba(255,174,0,0.5)]">
+              <div className="relative z-10 overflow-hidden inline-flex items-center justify-center gap-3 bg-gradient-to-b from-[#FFD24C] via-[#FFAE00] to-[#E08E00] text-[#021B3D] px-8 sm:px-12 py-3.5 sm:py-4 rounded-full shadow-[0_8px_28px_rgba(255,174,0,0.45)] border border-amber-100/70 transform transition-all duration-300 ease-out group-hover:scale-105 group-hover:shadow-[0_12px_36px_rgba(255,174,0,0.7)]">
+                <span className="absolute inset-0 -translate-x-full group-hover:translate-x-full transition-transform duration-1000 bg-gradient-to-r from-transparent via-white/45 to-transparent pointer-events-none" />
                 <span className="font-[900] text-sm sm:text-lg md:text-xl tracking-tight select-none">
                   Try our Free Trial
                 </span>
-                <span className="text-base sm:text-xl md:text-2xl font-black leading-none select-none">
+                <span className="text-base sm:text-xl md:text-2xl font-black leading-none select-none transition-transform duration-300 group-hover:translate-x-1">
                   &rarr;
                 </span>
               </div>
-
-              {/* Brillo ambiental */}
-              <div className="absolute inset-0 bg-white/0 group-hover:bg-white/[0.03] transition-colors duration-300 pointer-events-none" />
             </div>
           </Link>
         </div>
 
-        {/* BARRA INFERIOR DE CARACTERÍSTICAS */}
-        <div className="relative z-10 bg-slate-950/80 backdrop-blur-md border-t border-slate-800 py-6 px-6 md:px-12">
-          <div className="max-w-7xl mx-auto flex flex-col lg:flex-row items-center justify-between gap-6">
+        {/* 7. BARRA INFERIOR DE CARACTERÍSTICAS */}
+        <div className="relative z-10 bg-[#010A17]/90 backdrop-blur-xl border-t border-blue-400/15 py-6 px-6 md:px-12">
+          <div className="max-w-6xl mx-auto flex flex-col lg:flex-row items-center justify-between gap-6">
             <div className="grid grid-cols-2 md:grid-cols-4 gap-6 w-full lg:w-auto flex-1 justify-items-center lg:justify-items-start">
-              <div className="flex items-center gap-3 text-slate-200">
-                <span className="text-blue-400"><Icons.Chart /></span>
+              <div className="flex items-center gap-3 text-slate-200 group">
+                <span className="p-2 rounded-lg bg-blue-500/10 border border-blue-400/20 text-blue-400 group-hover:text-amber-300 group-hover:border-amber-400/40 transition-colors">
+                  <Icons.Chart />
+                </span>
                 <span className="text-xs font-semibold leading-tight">
-                  Real Market Data<br />& Analysis
+                  Real Market Data
+                  <br />
+                  &amp; Analysis
                 </span>
               </div>
-              <div className="flex items-center gap-3 text-slate-200">
-                <span className="text-blue-400"><Icons.Lightning /></span>
+
+              <div className="flex items-center gap-3 text-slate-200 group">
+                <span className="p-2 rounded-lg bg-blue-500/10 border border-blue-400/20 text-blue-400 group-hover:text-amber-300 group-hover:border-amber-400/40 transition-colors">
+                  <Icons.Lightning />
+                </span>
                 <span className="text-xs font-semibold leading-tight">
-                  Easy to Use<br />Dashboard
+                  Easy to Use
+                  <br />
+                  Dashboard
                 </span>
               </div>
-              <div className="flex items-center gap-3 text-slate-200">
-                <span className="text-blue-400"><Icons.Shield /></span>
+
+              <div className="flex items-center gap-3 text-slate-200 group">
+                <span className="p-2 rounded-lg bg-blue-500/10 border border-blue-400/20 text-blue-400 group-hover:text-amber-300 group-hover:border-amber-400/40 transition-colors">
+                  <Icons.Shield />
+                </span>
                 <span className="text-xs font-semibold leading-tight">
-                  Secure & Reliable<br />Platform
+                  Secure &amp; Reliable
+                  <br />
+                  Platform
                 </span>
               </div>
-              <div className="flex items-center gap-3 text-slate-200">
-                <span className="text-blue-400"><Icons.Headset /></span>
-                <span className="text-xs font-semibold leading-tight">Dedicated Support</span>
+
+              <div className="flex items-center gap-3 text-slate-200 group">
+                <span className="p-2 rounded-lg bg-blue-500/10 border border-blue-400/20 text-blue-400 group-hover:text-amber-300 group-hover:border-amber-400/40 transition-colors">
+                  <Icons.Headset />
+                </span>
+                <span className="text-xs font-semibold leading-tight">
+                  Dedicated Support
+                </span>
               </div>
             </div>
+
             <div className="hidden lg:block border-l border-slate-800 pl-8 shrink-0">
               <Image
                 src="/logo.png"
@@ -205,12 +446,13 @@ export default function LandingPage() {
                 width={120}
                 height={40}
                 style={{ width: "auto" }}
-                className="opacity-80 h-8 object-contain"
+                className="opacity-85 h-8 object-contain hover:opacity-100 transition-opacity"
               />
             </div>
           </div>
         </div>
       </main>
+
       <Footer />
     </div>
   );

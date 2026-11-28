@@ -1,585 +1,548 @@
 // src/app/admin/shipping-models/page.jsx
 "use client";
-import { useEffect, useState, useCallback } from "react";
+
+import { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
-import Papa from "papaparse";
-import { COLORS } from "@/lib/ui-constants";
 
 export default function AdminShippingModelsPage() {
-  const [activeTab, setActiveTab] = useState("financials");
-  const [financialsData, setFinancialsData] = useState([]);
-  const [fleetData, setFleetData] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [activeTab, setActiveTab] = useState("financials"); // "financials" | "fleet"
+  const [financials, setFinancials] = useState([]);
+  const [fleet, setFleet] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [statusMsg, setStatusMsg] = useState(null);
 
-  const cleanNum = (v, defaultVal = 0) => {
-    if (v === undefined || v === null || v === "") return defaultVal;
-    const parsed = parseFloat(String(v).replace(/[^0-9.-]/g, ""));
-    return isNaN(parsed) ? defaultVal : parsed;
-  };
+  // Estados para subida de CSV
+  const [uploading, setUploading] = useState(false);
 
-  // Normaliza apóstrofos tipográficos o corruptos (Excel ANSI vs UTF-8)
-  const cleanText = (v) => {
-    if (v === undefined || v === null) return "";
-    return String(v)
-      .replace(/\uFFFD/g, "'")
-      .replace(/[\u2018\u2019\u00B4`]/g, "'")
-      .trim();
-  };
+  // Estados para filtrado rápido
+  const [onlyNonUsd, setOnlyNonUsd] = useState(false);
+  const [searchTerm, setSearchTerm] = useState("");
 
-  // Lee el archivo CSV detectando UTF-8 o ANSI (windows-1252) y eliminando la directiva "sep=," si existe
-  const readCsvFileSmart = (file) =>
-    new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        try {
-          const buffer = event.target.result;
-          const utf8Decoder = new TextDecoder("utf-8");
-          const utf8Text = utf8Decoder.decode(buffer);
+  // Estados para edición en línea de share_price
+  const [editingTicker, setEditingTicker] = useState(null);
+  const [editPriceValue, setEditPriceValue] = useState("");
+  const [savingPrice, setSavingPrice] = useState(false);
 
-          let decoded = utf8Text.includes("\uFFFD")
-            ? new TextDecoder("windows-1252").decode(buffer)
-            : utf8Text;
-
-          // Si el archivo empieza por "sep=," o "sep=;", quitamos esa primera línea de control para PapaParse
-          decoded = decoded.replace(/^\uFEFF?sep=[,;]\r?\n/i, "");
-          resolve(decoded);
-        } catch (err) {
-          reject(err);
-        }
-      };
-      reader.onerror = () => reject(new Error("No se pudo leer el archivo CSV"));
-      reader.readAsArrayBuffer(file);
-    });
-
-  // 1. CARGAR DATOS DESDE POSTGRESQL
-  const loadFinancials = useCallback(async () => {
+  const loadData = async () => {
+    setLoading(true);
     try {
-      const res = await fetch(`/api/admin/read?table=shipping_company_financials&limit=100&offset=0`);
-      const json = await res.json();
-      if (Array.isArray(json)) setFinancialsData(json);
-    } catch (e) {
-      console.error("Error cargando shipping_company_financials:", e);
-    }
-  }, []);
+      const [finRes, flRes] = await Promise.all([
+        fetch("/api/admin/read?table=shipping_company_financials&limit=200&offset=0", {
+          cache: "no-store",
+        }),
+        fetch("/api/admin/read?table=shipping_quarterly_fleet&limit=600&offset=0", {
+          cache: "no-store",
+        }),
+      ]);
 
-  const loadFleet = useCallback(async () => {
-    try {
-      const res = await fetch(`/api/admin/read?table=shipping_quarterly_fleet&limit=400&offset=0`);
-      const json = await res.json();
-      if (Array.isArray(json)) setFleetData(json);
-    } catch (e) {
-      console.error("Error cargando shipping_quarterly_fleet:", e);
+      const finJson = await finRes.json();
+      const flJson = await flRes.json();
+
+      setFinancials(Array.isArray(finJson?.rows) ? finJson.rows : Array.isArray(finJson) ? finJson : []);
+      setFleet(Array.isArray(flJson?.rows) ? flJson.rows : Array.isArray(flJson) ? flJson : []);
+    } catch (err) {
+      setStatusMsg({ type: "error", text: "Error cargando datos: " + err.message });
+    } finally {
+      setLoading(false);
     }
-  }, []);
+  };
 
   useEffect(() => {
-    loadFinancials();
-    loadFleet();
-  }, [loadFinancials, loadFleet]);
+    loadData();
+  }, []);
 
-  // 2A. SUBIR CSV TABLA 1
-  const handleFinancialsCSVUpload = async (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-    setLoading(true);
-    try {
-      const csvText = await readCsvFileSmart(file);
-      Papa.parse(csvText, {
-        header: true,
-        skipEmptyLines: "greedy",
-        transformHeader: (h) => h.trim().toLowerCase(),
-        complete: async (results) => {
-          const formattedData = results.data
-            .filter((r) => r.ticker && r.name)
-            .map((r) => {
-              const fallbackFleet = cleanNum(r.fleet_value);
-              const fvQ1 =
-                r.fleet_value_q1 !== undefined && r.fleet_value_q1 !== ""
-                  ? cleanNum(r.fleet_value_q1)
-                  : fallbackFleet;
-              const fvQ2 =
-                r.fleet_value_q2 !== undefined && r.fleet_value_q2 !== ""
-                  ? cleanNum(r.fleet_value_q2)
-                  : fvQ1;
-              const fvQ3 =
-                r.fleet_value_q3 !== undefined && r.fleet_value_q3 !== ""
-                  ? cleanNum(r.fleet_value_q3)
-                  : fvQ2;
-              const fvQ4 =
-                r.fleet_value_q4 !== undefined && r.fleet_value_q4 !== ""
-                  ? cleanNum(r.fleet_value_q4)
-                  : fvQ3;
+  // Contador de empresas que no cotizan en USD
+  const nonUsdCount = useMemo(() => {
+    return financials.filter(
+      (row) => String(row.currency || "USD").trim().toUpperCase() !== "USD"
+    ).length;
+  }, [financials]);
 
-              return {
-                ticker: cleanText(r.ticker).toUpperCase(),
-                name: cleanText(r.name),
-                currency: r.currency ? cleanText(r.currency).toUpperCase() : "USD",
-                segment: r.segment ? cleanText(r.segment) : "Tankers",
-                share_price: cleanNum(r.share_price),
-                diluted_shares: cleanNum(r.diluted_shares),
-                other_revenues: cleanNum(r.other_revenues),
-                general_expenses_q: cleanNum(r.general_expenses_q),
-                da_q: cleanNum(r.da_q),
-                interest_q: cleanNum(r.interest_q),
-                taxes_q: cleanNum(r.taxes_q),
-                dividend_q0: cleanNum(r.dividend_q0),
-                dividend_q1: cleanNum(r.dividend_q1),
-                dividend_q2: cleanNum(r.dividend_q2),
-                dividend_q3: cleanNum(r.dividend_q3),
-                dividend_q4: cleanNum(r.dividend_q4),
-                dividend_policy: r.dividend_policy
-                  ? cleanText(r.dividend_policy).toLowerCase()
-                  : "fixed",
-                dividend_payout_ratio: cleanNum(r.dividend_payout_ratio, 0.5),
-                capex_q1: cleanNum(r.capex_q1),
-                capex_q2: cleanNum(r.capex_q2),
-                capex_q3: cleanNum(r.capex_q3),
-                capex_q4: cleanNum(r.capex_q4),
-                debt_repaid_q1: cleanNum(r.debt_repaid_q1),
-                debt_repaid_q2: cleanNum(r.debt_repaid_q2),
-                debt_repaid_q3: cleanNum(r.debt_repaid_q3),
-                debt_repaid_q4: cleanNum(r.debt_repaid_q4),
-                fleet_value: fvQ1,
-                fleet_value_q1: fvQ1,
-                fleet_value_q2: fvQ2,
-                fleet_value_q3: fvQ3,
-                fleet_value_q4: fvQ4,
-                fleet_adj_coefficient: cleanNum(r.fleet_adj_coefficient, 0.995),
-                total_debt: cleanNum(r.total_debt),
-                cash_and_equivalents: cleanNum(r.cash_and_equivalents),
-                working_capital: cleanNum(r.working_capital),
-                scrubbers_value: cleanNum(r.scrubbers_value),
-              };
-            });
+  // Lista filtrada para la pestaña Financials
+  const filteredFinancials = useMemo(() => {
+    return financials.filter((row) => {
+      const curr = String(row.currency || "USD").trim().toUpperCase();
+      if (onlyNonUsd && curr === "USD") return false;
 
-          const res = await fetch("/api/admin/bulk-insert", {
-            method: "POST",
-            body: JSON.stringify({
-              table: "shipping_company_financials",
-              data: formattedData,
-            }),
-          });
-
-          if (res.ok) {
-            alert("Sincronización de Financieros de Navieras exitosa");
-            loadFinancials();
-          } else {
-            alert("Error en la carga de Financieros");
-          }
-          setLoading(false);
-          e.target.value = "";
-        },
-      });
-    } catch (err) {
-      console.error("Error leyendo CSV:", err);
-      alert("Error al leer el archivo CSV");
-      setLoading(false);
-      e.target.value = "";
-    }
-  };
-
-  // 2B. SUBIR CSV TABLA 2 (FLOTA Y DÍAS POR TRIMESTRE)
-  const handleFleetCSVUpload = async (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-    setLoading(true);
-    try {
-      const csvText = await readCsvFileSmart(file);
-      Papa.parse(csvText, {
-        header: true,
-        skipEmptyLines: "greedy",
-        transformHeader: (h) => h.trim().toLowerCase(),
-        complete: async (results) => {
-          const formattedData = results.data
-            .filter((r) => r.company_ticker && r.quarter && r.vessel_type)
-            .map((r) => ({
-              company_ticker: cleanText(r.company_ticker).toUpperCase(),
-              quarter: cleanText(r.quarter),
-              quarter_order: parseInt(r.quarter_order) || 1,
-              vessel_type: cleanText(r.vessel_type),
-              vessel_count: cleanNum(r.vessel_count),
-              operating_days: cleanNum(r.operating_days),
-              default_tce: cleanNum(r.default_tce),
-              is_visible:
-                r.is_visible === undefined ||
-                String(r.is_visible).toLowerCase() === "true" ||
-                String(r.is_visible) === "1",
-            }));
-
-          const res = await fetch("/api/admin/bulk-insert", {
-            method: "POST",
-            body: JSON.stringify({
-              table: "shipping_quarterly_fleet",
-              data: formattedData,
-            }),
-          });
-
-          if (res.ok) {
-            alert("Sincronización de Flota Trimestral exitosa");
-            loadFleet();
-          } else {
-            alert("Error en la carga de Flota Trimestral");
-          }
-          setLoading(false);
-          e.target.value = "";
-        },
-      });
-    } catch (err) {
-      console.error("Error leyendo CSV de flota:", err);
-      alert("Error al leer el archivo CSV de flota");
-      setLoading(false);
-      e.target.value = "";
-    }
-  };
-
-  // 3. ELIMINAR REGISTRO
-  const handleDelete = async (table, id) => {
-    if (!confirm("¿Eliminar este registro?")) return;
-    const res = await fetch("/api/admin/delete", {
-      method: "DELETE",
-      body: JSON.stringify({ table, id }),
-    });
-    if (res.ok) {
-      if (table === "shipping_company_financials") {
-        setFinancialsData((prev) => prev.filter((i) => i.id !== id));
-      } else {
-        setFleetData((prev) => prev.filter((i) => i.id !== id));
+      if (searchTerm.trim()) {
+        const q = searchTerm.trim().toLowerCase();
+        const t = String(row.ticker || "").toLowerCase();
+        const n = String(row.name || "").toLowerCase();
+        const s = String(row.segment || "").toLowerCase();
+        return t.includes(q) || n.includes(q) || s.includes(q);
       }
+      return true;
+    });
+  }, [financials, onlyNonUsd, searchTerm]);
+
+  // Lista filtrada para la pestaña Fleet
+  const filteredFleet = useMemo(() => {
+    if (!searchTerm.trim()) return fleet;
+    const q = searchTerm.trim().toLowerCase();
+    return fleet.filter(
+      (row) =>
+        String(row.company_ticker || "").toLowerCase().includes(q) ||
+        String(row.vessel_type || "").toLowerCase().includes(q)
+    );
+  }, [fleet, searchTerm]);
+
+  // Iniciar edición de precio de una fila
+  const startEditing = (row) => {
+    setEditingTicker(row.ticker);
+    setEditPriceValue(String(row.share_price ?? ""));
+    setStatusMsg(null);
+  };
+
+  const cancelEditing = () => {
+    setEditingTicker(null);
+    setEditPriceValue("");
+  };
+
+  // Guardar el nuevo precio en PostgreSQL
+  const handleSavePrice = async (ticker) => {
+    const parsed = Number(String(editPriceValue).replace(",", "."));
+    if (isNaN(parsed) || parsed <= 0) {
+      setStatusMsg({ type: "error", text: `Introduce un precio válido mayor que 0 para ${ticker}.` });
+      return;
+    }
+
+    setSavingPrice(true);
+    setStatusMsg(null);
+    try {
+      const res = await fetch("/api/admin/update-price", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ticker, share_price: parsed }),
+      });
+
+      const json = await res.json();
+      if (!res.ok) {
+        throw new Error(json?.error || "No se pudo actualizar el precio");
+      }
+
+      // Actualizar estado local al instante
+      setFinancials((prev) =>
+        prev.map((item) =>
+          String(item.ticker).toUpperCase() === String(ticker).toUpperCase()
+            ? { ...item, share_price: parsed }
+            : item
+        )
+      );
+
+      setEditingTicker(null);
+      setEditPriceValue("");
+      setStatusMsg({
+        type: "success",
+        text: `Precio de ${ticker} actualizado correctamente a ${parsed} ${json?.updated?.currency || ""}.`,
+      });
+    } catch (err) {
+      setStatusMsg({ type: "error", text: err.message });
+    } finally {
+      setSavingPrice(false);
     }
   };
 
-  // 4. DESCARGAR PLANTILLAS CSV CON "sep=," PARA QUE EXCEL LAS ABRA SIEMPRE SEPARADAS EN COLUMNAS
-  const downloadTemplate = (type) => {
-    const SEP = ",";
-    let csvContent = "";
-    let filename = "";
-
-    if (type === "financials") {
-      const headers = [
-        "ticker",
-        "name",
-        "currency",
-        "segment",
-        "share_price",
-        "diluted_shares",
-        "other_revenues",
-        "general_expenses_q",
-        "da_q",
-        "interest_q",
-        "taxes_q",
-        "dividend_q0",
-        "dividend_q1",
-        "dividend_q2",
-        "dividend_q3",
-        "dividend_q4",
-        "dividend_policy",
-        "dividend_payout_ratio",
-        "capex_q1",
-        "capex_q2",
-        "capex_q3",
-        "capex_q4",
-        "debt_repaid_q1",
-        "debt_repaid_q2",
-        "debt_repaid_q3",
-        "debt_repaid_q4",
-        "fleet_value_q1",
-        "fleet_value_q2",
-        "fleet_value_q3",
-        "fleet_value_q4",
-        "fleet_adj_coefficient",
-        "total_debt",
-        "cash_and_equivalents",
-        "working_capital",
-        "scrubbers_value",
-      ];
-
-      const sampleRow = [
-        "INSW",
-        "International Seaways Inc.",
-        "USD",
-        "Tankers",
-        "46.50",
-        "49200000",
-        "2500000",
-        "78000000",
-        "34000000",
-        "11500000",
-        "0",
-        "1.25",
-        "1.25",
-        "1.10",
-        "1.20",
-        "1.25",
-        "fixed",
-        "0.50",
-        "15000000",
-        "12000000",
-        "18000000",
-        "14000000",
-        "20000000",
-        "20000000",
-        "20000000",
-        "20000000",
-        "3150000000",
-        "3130000000",
-        "3110000000",
-        "3090000000",
-        "0.95",
-        "645000000",
-        "185000000",
-        "42000000",
-        "65000000",
-      ];
-
-      csvContent = `sep=,\r\n${headers.join(SEP)}\r\n${sampleRow.join(SEP)}`;
-      filename = "plantilla_shipping_financials.csv";
-    } else {
-      const fleetHeaders = [
-        "company_ticker",
-        "quarter",
-        "quarter_order",
-        "vessel_type",
-        "vessel_count",
-        "operating_days",
-        "default_tce",
-        "is_visible",
-      ];
-
-      const fleetRows = [
-        ["INSW", "Q4 2026", "1", "VLCC", "11", "990", "48000", "true"],
-        ["INSW", "Q4 2026", "1", "Suezmax", "13", "1170", "42000", "true"],
-        ["INSW", "Q1 2027", "2", "VLCC", "11", "980", "48000", "true"],
-        ["INSW", "Q1 2027", "2", "Suezmax", "13", "1150", "42000", "true"],
-        ["INSW", "Q2 2027", "3", "VLCC", "11", "990", "48000", "true"],
-        ["INSW", "Q2 2027", "3", "Suezmax", "13", "1170", "42000", "true"],
-        ["INSW", "Q3 2027", "4", "VLCC", "11", "1000", "48000", "true"],
-        ["INSW", "Q3 2027", "4", "Suezmax", "13", "1180", "42000", "true"],
-      ];
-
-      csvContent = [
-        "sep=,",
-        fleetHeaders.join(SEP),
-        ...fleetRows.map((row) => row.join(SEP)),
-      ].join("\r\n");
-      filename = "plantilla_shipping_quarterly_fleet.csv";
+  // Borrar una fila (compatible con tu endpoint /api/admin/delete)
+  const handleDeleteRow = async (table, identifier) => {
+    if (!window.confirm(`¿Seguro que deseas eliminar ${identifier} de ${table}?`)) return;
+    try {
+      const res = await fetch("/api/admin/delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(
+          table === "shipping_company_financials"
+            ? { table, ticker: identifier }
+            : { table, id: identifier }
+        ),
+      });
+      if (!res.ok) {
+        const errJson = await res.json();
+        throw new Error(errJson?.error || "Error al eliminar el registro");
+      }
+      setStatusMsg({ type: "success", text: `Registro ${identifier} eliminado.` });
+      loadData();
+    } catch (err) {
+      setStatusMsg({ type: "error", text: err.message });
     }
-
-    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.setAttribute("download", filename);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
   };
 
-  const fmtM = (v) => (v ? `$${(Number(v) / 1e6).toFixed(1)}M` : "$0.0M");
+  // Parseador CSV ligero que soporta `sep=,` y comillas
+  const parseCsvText = (text) => {
+    const cleanLines = text
+      .replace(/^\uFEFF/, "")
+      .split(/\r?\n/)
+      .filter((l) => l.trim().length > 0 && !l.trim().toLowerCase().startsWith("sep="));
+
+    if (cleanLines.length < 2) return [];
+    const delimiter = cleanLines[0].includes(";") && !cleanLines[0].includes(",") ? ";" : ",";
+
+    const splitLine = (line) => {
+      const result = [];
+      let current = "";
+      let inQuotes = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') {
+          inQuotes = !inQuotes;
+        } else if (ch === delimiter && !inQuotes) {
+          result.push(current.trim());
+          current = "";
+        } else {
+          current += ch;
+        }
+      }
+      result.push(current.trim());
+      return result;
+    };
+
+    const headers = splitLine(cleanLines[0]);
+    return cleanLines.slice(1).map((line) => {
+      const values = splitLine(line);
+      const obj = {};
+      headers.forEach((h, idx) => {
+        obj[h] = values[idx] !== undefined ? values[idx] : "";
+      });
+      return obj;
+    });
+  };
+
+  const handleCsvUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setUploading(true);
+    setStatusMsg(null);
+    try {
+      const text = await file.text();
+      const rows = parseCsvText(text);
+      if (rows.length === 0) {
+        throw new Error("El archivo CSV está vacío o no tiene filas válidas.");
+      }
+
+      const targetTable =
+        activeTab === "financials"
+          ? "shipping_company_financials"
+          : "shipping_quarterly_fleet";
+
+      const res = await fetch("/api/admin/bulk-insert", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ table: targetTable, data: rows }),
+      });
+
+      const json = await res.json();
+      if (!res.ok) {
+        throw new Error(json?.error || "Error importando CSV");
+      }
+
+      setStatusMsg({
+        type: "success",
+        text: `Importación completada en ${targetTable}: ${rows.length} filas procesadas.`,
+      });
+      await loadData();
+    } catch (err) {
+      setStatusMsg({ type: "error", text: err.message });
+    } finally {
+      setUploading(false);
+      e.target.value = "";
+    }
+  };
 
   return (
-    <div className="text-black" style={{ padding: "20px" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px" }}>
-        <h1 style={{ color: COLORS.primary, margin: 0, fontWeight: "bold", fontSize: "22px" }}>
-          Admin: Shipping Valuation Models (En Pantalla)
-        </h1>
-        <Link href="/admin" style={{ fontSize: "12px", fontWeight: "bold", color: "#555", textDecoration: "none" }}>
-          ← Volver al Panel Admin
-        </Link>
-      </div>
+    <div className="min-h-screen bg-[#031124] text-slate-100 p-6 md:p-10 font-sans">
+      <div className="max-w-7xl mx-auto">
+        {/* CABECERA */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-slate-800">
+          <div>
+            <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
+              Admin · Shipping Models
+            </h1>
+            <p className="text-xs sm:text-sm text-slate-400 mt-1">
+              Gestiona datos financieros, flota trimestral y precios manuales de acciones europeas (No-USD).
+            </p>
+          </div>
+          <Link
+            href="/"
+            className="inline-flex items-center justify-center px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold uppercase tracking-wider text-slate-200 transition-colors"
+          >
+            &larr; Volver a la web
+          </Link>
+        </div>
 
-      {/* PESTAÑAS */}
-      <div style={{ display: "flex", gap: "10px", marginBottom: "20px" }}>
-        <button
-          onClick={() => setActiveTab("financials")}
-          style={{
-            ...tabBtnStyle,
-            background: activeTab === "financials" ? COLORS.primary : "#e2e8f0",
-            color: activeTab === "financials" ? "white" : "#334155",
-          }}
-        >
-          1. Datos Financieros, Moneda, Other Rev, CapEx, Deuda y Fleet Value Q1-Q4 ({financialsData.length})
-        </button>
-        <button
-          onClick={() => setActiveTab("fleet")}
-          style={{
-            ...tabBtnStyle,
-            background: activeTab === "fleet" ? COLORS.primary : "#e2e8f0",
-            color: activeTab === "fleet" ? "white" : "#334155",
-          }}
-        >
-          2. Flota y Días Operativos por Trimestre ({fleetData.length})
-        </button>
-      </div>
+        {/* MENSAJES DE ESTADO */}
+        {statusMsg && (
+          <div
+            className={`mt-5 p-4 rounded-xl border text-sm font-medium flex items-center justify-between ${
+              statusMsg.type === "error"
+                ? "bg-rose-950/60 border-rose-500/40 text-rose-200"
+                : "bg-emerald-950/60 border-emerald-500/40 text-emerald-200"
+            }`}
+          >
+            <span>{statusMsg.text}</span>
+            <button
+              onClick={() => setStatusMsg(null)}
+              className="text-xs uppercase font-bold opacity-75 hover:opacity-100 ml-4"
+            >
+              Cerrar
+            </button>
+          </div>
+        )}
 
-      {activeTab === "financials" && (
-        <>
-          <div style={toolBarStyle}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px" }}>
-              <div>
-                <label style={labelStyle}>
-                  Cargar CSV Tabla 1 (Incluye currency, other_revenues, dividend_q0..q4, capex_q1..q4, debt_repaid_q1..q4 y fleet_value_q1..q4)
-                </label>
-                <input type="file" accept=".csv" onChange={handleFinancialsCSVUpload} disabled={loading} />
-                {loading && <span style={{ marginLeft: "10px", fontWeight: "bold" }}>Procesando...</span>}
-              </div>
-              <button onClick={() => downloadTemplate("financials")} style={templateBtnStyle}>
-                📥 Descargar Plantilla CSV (Tabla 1)
+        {/* PESTAÑAS PRINCIPALES */}
+        <div className="mt-6 flex flex-wrap items-center gap-3 border-b border-slate-800 pb-4">
+          <button
+            onClick={() => {
+              setActiveTab("financials");
+              cancelEditing();
+            }}
+            className={`px-5 py-2.5 rounded-xl text-xs font-extrabold uppercase tracking-wider transition-all ${
+              activeTab === "financials"
+                ? "bg-amber-400 text-slate-950 shadow-lg shadow-amber-500/20"
+                : "bg-slate-900 text-slate-300 hover:bg-slate-800 border border-slate-800"
+            }`}
+          >
+            1. Financials ({financials.length})
+          </button>
+
+          <button
+            onClick={() => {
+              setActiveTab("fleet");
+              cancelEditing();
+            }}
+            className={`px-5 py-2.5 rounded-xl text-xs font-extrabold uppercase tracking-wider transition-all ${
+              activeTab === "fleet"
+                ? "bg-amber-400 text-slate-950 shadow-lg shadow-amber-500/20"
+                : "bg-slate-900 text-slate-300 hover:bg-slate-800 border border-slate-800"
+            }`}
+          >
+            2. Quarterly Fleet ({fleet.length})
+          </button>
+        </div>
+
+        {/* BARRA DE HERRAMIENTAS: FILTRO NO-USD + BUSCADOR + SUBIDA CSV */}
+        <div className="mt-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-slate-900/70 border border-slate-800 p-4 rounded-2xl">
+          <div className="flex flex-wrap items-center gap-3">
+            {activeTab === "financials" && (
+              <button
+                type="button"
+                onClick={() => setOnlyNonUsd((prev) => !prev)}
+                className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-extrabold uppercase tracking-wider border transition-all cursor-pointer ${
+                  onlyNonUsd
+                    ? "bg-blue-500 text-white border-blue-400 shadow-md shadow-blue-500/25"
+                    : "bg-slate-950 text-blue-300 border-blue-500/30 hover:border-blue-400"
+                }`}
+              >
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    onlyNonUsd ? "bg-amber-300 animate-pulse" : "bg-blue-400"
+                  }`}
+                />
+                <span>
+                  {onlyNonUsd
+                    ? `Mostrando Solo No-USD (${nonUsdCount})`
+                    : `Filtrar Solo No-USD / Europeas (${nonUsdCount})`}
+                </span>
               </button>
-            </div>
+            )}
+
+            <input
+              type="text"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder={
+                activeTab === "financials"
+                  ? "Buscar ticker, empresa o sector..."
+                  : "Buscar ticker o tipo de buque..."
+              }
+              className="px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-400 w-64"
+            />
           </div>
 
-          <div style={{ overflowX: "auto", background: "white", borderRadius: "8px", boxShadow: "0 2px 8px rgba(0,0,0,0.05)" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse", minWidth: "1820px" }}>
-              <thead style={{ background: COLORS.primary, color: "white" }}>
-                <tr>
-                  {[
-                    "Ticker",
-                    "Name",
-                    "Currency",
-                    "Price",
-                    "Shares",
-                    "Other Rev/Q",
-                    "Div Q0",
-                    "Div Q1..Q4",
-                    "Div Policy",
-                    "CapEx (Q1..Q4)",
-                    "Debt Repaid (Q1..Q4)",
-                    "Fleet Val (Q1..Q4)",
-                    "Adj Coeff",
-                    "Debt Init",
-                    "Cash Init",
-                    "Acciones",
-                  ].map((h) => (
-                    <th key={h} style={thStyle}>{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {financialsData.map((item) => (
-                  <tr key={item.ticker} style={{ borderBottom: "1px solid #eee" }}>
-                    <td style={{ ...tdStyle, fontWeight: "bold" }}>{item.ticker}</td>
-                    <td style={tdStyle}>{item.name}</td>
-                    <td style={{ ...tdStyle, fontWeight: "bold" }}>{item.currency || "USD"}</td>
-                    <td style={tdStyle}>
-                      {item.currency || "USD"} {Number(item.share_price).toFixed(2)}
-                    </td>
-                    <td style={tdStyle}>{(Number(item.diluted_shares) / 1e6).toFixed(2)}M</td>
-                    <td style={tdStyle}>{fmtM(item.other_revenues)}</td>
-                    <td style={tdStyle}>${Number(item.dividend_q0 || 0).toFixed(2)}</td>
-                    <td style={tdStyle}>
-                      ${item.dividend_q1} / ${item.dividend_q2} / ${item.dividend_q3} / ${item.dividend_q4}
-                    </td>
-                    <td style={tdStyle}>
-                      <strong>{item.dividend_policy || "fixed"}</strong>{" "}
-                      {item.dividend_policy && item.dividend_policy !== "fixed"
-                        ? `(${Math.round(Number(item.dividend_payout_ratio) * 100)}%)`
-                        : ""}
-                    </td>
-                    <td style={tdStyle}>
-                      {fmtM(item.capex_q1)} / {fmtM(item.capex_q2)} / {fmtM(item.capex_q3)} / {fmtM(item.capex_q4)}
-                    </td>
-                    <td style={tdStyle}>
-                      {fmtM(item.debt_repaid_q1)} / {fmtM(item.debt_repaid_q2)} / {fmtM(item.debt_repaid_q3)} / {fmtM(item.debt_repaid_q4)}
-                    </td>
-                    <td style={tdStyle}>
-                      {fmtM(item.fleet_value_q1 ?? item.fleet_value)} /{" "}
-                      {fmtM(item.fleet_value_q2 ?? item.fleet_value)} /{" "}
-                      {fmtM(item.fleet_value_q3 ?? item.fleet_value)} /{" "}
-                      {fmtM(item.fleet_value_q4 ?? item.fleet_value)}
-                    </td>
-                    <td style={tdStyle}>{Number(item.fleet_adj_coefficient || 1).toFixed(3)}x</td>
-                    <td style={tdStyle}>{fmtM(item.total_debt)}</td>
-                    <td style={tdStyle}>{fmtM(item.cash_and_equivalents)}</td>
-                    <td style={{ ...tdStyle, display: "flex", gap: "6px" }}>
-                      <Link href={`/dashboard/shipping/${item.ticker}`} style={previewBtnStyle}>
-                        👁️ Ver
-                      </Link>
-                      <button
-                        onClick={() => handleDelete("shipping_company_financials", item.id)}
-                        style={deleteBtnStyle}
-                      >
-                        🗑️
-                      </button>
-                    </td>
+          {/* BOTÓN SUBIR CSV */}
+          <div className="flex items-center gap-3">
+            <label className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs uppercase tracking-wider cursor-pointer transition-colors">
+              <span>{uploading ? "Subiendo CSV..." : `Subir CSV (${activeTab})`}</span>
+              <input
+                type="file"
+                accept=".csv"
+                disabled={uploading}
+                onChange={handleCsvUpload}
+                className="hidden"
+              />
+            </label>
+          </div>
+        </div>
+
+        {/* TABLA DE DATOS */}
+        <div className="mt-6 bg-slate-900/80 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
+          {loading ? (
+            <div className="p-10 text-center text-sm text-slate-400">Cargando registros...</div>
+          ) : activeTab === "financials" ? (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="bg-slate-950/90 border-b border-slate-800 text-[11px] uppercase tracking-wider text-slate-400">
+                    <th className="py-3.5 px-4">Ticker</th>
+                    <th className="py-3.5 px-4">Empresa</th>
+                    <th className="py-3.5 px-4">Sector</th>
+                    <th className="py-3.5 px-4 text-center">Moneda</th>
+                    <th className="py-3.5 px-4 text-right">Precio Acción (Local)</th>
+                    <th className="py-3.5 px-4 text-right">Acciones</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </>
-      )}
+                </thead>
+                <tbody className="divide-y divide-slate-800/70 text-xs">
+                  {filteredFinancials.map((row) => {
+                    const isEditing = editingTicker === row.ticker;
+                    const curr = String(row.currency || "USD").toUpperCase();
+                    const isNonUsd = curr !== "USD";
 
-      {activeTab === "fleet" && (
-        <>
-          <div style={toolBarStyle}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px" }}>
-              <div>
-                <label style={labelStyle}>
-                  Cargar CSV Tabla 2 (Barcos, Días Operativos y TCE por Trimestre)
-                </label>
-                <input type="file" accept=".csv" onChange={handleFleetCSVUpload} disabled={loading} />
-              </div>
-              <button onClick={() => downloadTemplate("fleet")} style={templateBtnStyle}>
-                📥 Descargar Plantilla CSV (Tabla 2)
-              </button>
-            </div>
-          </div>
-
-          <div style={{ overflowX: "auto", background: "white", borderRadius: "8px", boxShadow: "0 2px 8px rgba(0,0,0,0.05)" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse", minWidth: "900px" }}>
-              <thead style={{ background: COLORS.primary, color: "white" }}>
-                <tr>
-                  {[
-                    "Ticker",
-                    "Quarter",
-                    "Orden",
-                    "Vessel Type",
-                    "Vessels (#)",
-                    "Operating Days",
-                    "Default TCE ($/d)",
-                    "Visible",
-                    "Action",
-                  ].map((h) => (
-                    <th key={h} style={thStyle}>{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {fleetData.map((item) => (
-                  <tr key={item.id} style={{ borderBottom: "1px solid #eee" }}>
-                    <td style={{ ...tdStyle, fontWeight: "bold" }}>{item.company_ticker}</td>
-                    <td style={tdStyle}>{item.quarter}</td>
-                    <td style={tdStyle}>{item.quarter_order}</td>
-                    <td style={{ ...tdStyle, fontWeight: "bold" }}>{item.vessel_type}</td>
-                    <td style={tdStyle}>{item.vessel_count}</td>
-                    <td style={tdStyle}>{item.operating_days}</td>
-                    <td style={tdStyle}>${Number(item.default_tce).toLocaleString("en-US")}</td>
-                    <td style={tdStyle}>{item.is_visible ? "✅ Sí" : "❌ Oculto"}</td>
-                    <td style={tdStyle}>
-                      <button
-                        onClick={() => handleDelete("shipping_quarterly_fleet", item.id)}
-                        style={deleteBtnStyle}
+                    return (
+                      <tr
+                        key={row.ticker}
+                        className={`transition-colors ${
+                          isNonUsd
+                            ? "bg-blue-950/20 hover:bg-blue-950/35"
+                            : "hover:bg-slate-800/40"
+                        }`}
                       >
-                        🗑️
-                      </button>
-                    </td>
+                        <td className="py-3 px-4 font-black text-white">{row.ticker}</td>
+                        <td className="py-3 px-4 text-slate-200 font-medium">{row.name}</td>
+                        <td className="py-3 px-4 text-slate-400">{row.segment}</td>
+                        <td className="py-3 px-4 text-center">
+                          <span
+                            className={`px-2 py-0.5 rounded font-bold text-[10px] ${
+                              isNonUsd
+                                ? "bg-amber-400/15 text-amber-300 border border-amber-400/30"
+                                : "bg-slate-800 text-slate-300"
+                            }`}
+                          >
+                            {curr}
+                          </span>
+                        </td>
+
+                        {/* CELDA DE PRECIO EDITABLE */}
+                        <td className="py-3 px-4 text-right font-mono">
+                          {isEditing ? (
+                            <div className="inline-flex items-center justify-end gap-1.5">
+                              <input
+                                type="number"
+                                step="any"
+                                value={editPriceValue}
+                                onChange={(e) => setEditPriceValue(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter") handleSavePrice(row.ticker);
+                                  if (e.key === "Escape") cancelEditing();
+                                }}
+                                autoFocus
+                                className="w-28 px-2.5 py-1 rounded-lg bg-slate-950 border border-amber-400 text-right text-white font-bold focus:outline-none"
+                              />
+                              <span className="text-[10px] text-slate-400">{curr}</span>
+                            </div>
+                          ) : (
+                            <span className="font-bold text-slate-100">
+                              {Number(row.share_price || 0).toLocaleString("en-US", {
+                                minimumFractionDigits: 2,
+                                maximumFractionDigits: 4,
+                              })}{" "}
+                              <span className="text-[10px] text-slate-400">{curr}</span>
+                            </span>
+                          )}
+                        </td>
+
+                        {/* BOTONES DE ACCIÓN */}
+                        <td className="py-3 px-4 text-right">
+                          <div className="inline-flex items-center justify-end gap-2">
+                            {isEditing ? (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={savingPrice}
+                                  onClick={() => handleSavePrice(row.ticker)}
+                                  className="px-3 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-[11px] uppercase transition-colors cursor-pointer"
+                                >
+                                  {savingPrice ? "..." : "Guardar"}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={savingPrice}
+                                  onClick={cancelEditing}
+                                  className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-[11px] uppercase transition-colors cursor-pointer"
+                                >
+                                  Cancelar
+                                </button>
+                              </>
+                            ) : (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => startEditing(row)}
+                                  className="px-3 py-1 rounded-lg bg-amber-400/15 hover:bg-amber-400 hover:text-slate-950 text-amber-300 border border-amber-400/30 font-bold text-[11px] uppercase transition-colors cursor-pointer"
+                                >
+                                  Editar precio
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleDeleteRow("shipping_company_financials", row.ticker)
+                                  }
+                                  className="px-2.5 py-1 rounded-lg bg-rose-500/10 hover:bg-rose-500 hover:text-white text-rose-300 border border-rose-500/30 font-bold text-[11px] uppercase transition-colors cursor-pointer"
+                                >
+                                  Borrar
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+
+                  {filteredFinancials.length === 0 && (
+                    <tr>
+                      <td colSpan={6} className="py-8 text-center text-slate-400">
+                        No hay empresas que coincidan con el filtro actual.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="bg-slate-950/90 border-b border-slate-800 text-[11px] uppercase tracking-wider text-slate-400">
+                    <th className="py-3.5 px-4">Ticker</th>
+                    <th className="py-3.5 px-4">Trimestre</th>
+                    <th className="py-3.5 px-4">Tipo Buque</th>
+                    <th className="py-3.5 px-4 text-right">Buques</th>
+                    <th className="py-3.5 px-4 text-right">Días Op.</th>
+                    <th className="py-3.5 px-4 text-right">TCE Default</th>
+                    <th className="py-3.5 px-4 text-center">Unidad</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </>
-      )}
+                </thead>
+                <tbody className="divide-y divide-slate-800/70 text-xs">
+                  {filteredFleet.map((row, idx) => (
+                    <tr key={row.id || idx} className="hover:bg-slate-800/40">
+                      <td className="py-2.5 px-4 font-black text-white">{row.company_ticker}</td>
+                      <td className="py-2.5 px-4 text-slate-300">{row.quarter}</td>
+                      <td className="py-2.5 px-4 text-slate-200">{row.vessel_type}</td>
+                      <td className="py-2.5 px-4 text-right text-slate-300">{row.vessel_count}</td>
+                      <td className="py-2.5 px-4 text-right text-slate-300">{row.operating_days}</td>
+                      <td className="py-2.5 px-4 text-right font-mono text-amber-300">
+                        {Number(row.default_tce || 0).toLocaleString("en-US")}
+                      </td>
+                      <td className="py-2.5 px-4 text-center uppercase text-[10px] text-slate-400">
+                        {row.pricing_unit || "day"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
-
-const toolBarStyle = { marginBottom: "20px", padding: "15px", background: "#f8f9fa", borderRadius: "8px" };
-const labelStyle = { display: "block", fontSize: "12px", fontWeight: "bold", marginBottom: "6px", color: "#444" };
-const thStyle = { padding: "10px 12px", textAlign: "left", fontSize: "11px", textTransform: "uppercase" };
-const tdStyle = { padding: "10px 12px", fontSize: "12px" };
-const tabBtnStyle = { padding: "10px 16px", border: "none", borderRadius: "6px", cursor: "pointer", fontWeight: "bold", fontSize: "12px" };
-const templateBtnStyle = { background: "#0ea5e9", color: "white", border: "none", padding: "8px 14px", borderRadius: "6px", cursor: "pointer", fontSize: "12px", fontWeight: "bold" };
-const previewBtnStyle = { background: "#2563eb", color: "white", textDecoration: "none", padding: "5px 8px", borderRadius: "4px", fontSize: "11px", fontWeight: "bold" };
-const deleteBtnStyle = { background: "#e74c3c", color: "white", border: "none", padding: "5px 8px", borderRadius: "4px", cursor: "pointer" };
