@@ -27,6 +27,13 @@ export async function POST(request) {
           const ticker = String(row.ticker || "").trim().toUpperCase();
           if (!ticker) continue;
 
+          const showNavValue =
+            row.show_nav !== undefined && String(row.show_nav).trim() !== ""
+              ? Number(row.show_nav) === 0
+                ? 0
+                : 1
+              : 1;
+
           await query(
             `INSERT INTO shipping_company_financials (
               ticker, name, currency, segment, share_price, diluted_shares,
@@ -37,7 +44,7 @@ export async function POST(request) {
               debt_repaid_q1, debt_repaid_q2, debt_repaid_q3, debt_repaid_q4,
               fleet_value, fleet_value_q1, fleet_value_q2, fleet_value_q3, fleet_value_q4,
               fleet_adj_coefficient, total_debt, cash_and_equivalents,
-              working_capital, scrubbers_value
+              working_capital, scrubbers_value, show_nav
             ) VALUES (
               $1, $2, $3, $4, $5, $6,
               $7, $8, $9, $10, $11,
@@ -47,7 +54,7 @@ export async function POST(request) {
               $23, $24, $25, $26,
               $27, $28, $29, $30, $31,
               $32, $33, $34,
-              $35, $36
+              $35, $36, $37
             )
             ON CONFLICT (ticker) DO UPDATE SET
               name = EXCLUDED.name,
@@ -84,7 +91,8 @@ export async function POST(request) {
               total_debt = EXCLUDED.total_debt,
               cash_and_equivalents = EXCLUDED.cash_and_equivalents,
               working_capital = EXCLUDED.working_capital,
-              scrubbers_value = EXCLUDED.scrubbers_value`,
+              scrubbers_value = EXCLUDED.scrubbers_value,
+              show_nav = EXCLUDED.show_nav`,
             [
               ticker,
               row.name,
@@ -122,6 +130,7 @@ export async function POST(request) {
               Number(row.cash_and_equivalents) || 0,
               Number(row.working_capital) || 0,
               Number(row.scrubbers_value) || 0,
+              showNavValue,
             ]
           );
         }
@@ -151,7 +160,9 @@ export async function POST(request) {
           if (!compTicker || !row.quarter || !row.vessel_type) continue;
 
           const rawUnit = String(row.pricing_unit || "day").trim().toLowerCase();
-          const pricingUnit = rawUnit === "teu" || rawUnit === "ffe" ? rawUnit : "day";
+          const pricingUnit = ["teu", "ffe", "cbm", "cbt"].includes(rawUnit)
+            ? rawUnit
+            : "day";
 
           await query(
             `INSERT INTO shipping_quarterly_fleet (
@@ -179,7 +190,6 @@ export async function POST(request) {
           );
           insertedCount += 1;
         }
-
         await query("COMMIT");
         return NextResponse.json({
           ok: true,

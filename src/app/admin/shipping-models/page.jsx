@@ -1,8 +1,64 @@
 // src/app/admin/shipping-models/page.jsx
 "use client";
-
 import { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
+
+const FINANCIALS_CSV_HEADERS = [
+  "ticker",
+  "name",
+  "exchange",
+  "segment",
+  "share_price",
+  "diluted_shares",
+  "general_expenses_q",
+  "da_q",
+  "interest_q",
+  "taxes_q",
+  "capex_q",
+  "dividend_q0",
+  "dividend_q1",
+  "dividend_q2",
+  "dividend_q3",
+  "dividend_q4",
+  "fleet_value",
+  "fleet_adj_coefficient",
+  "total_debt",
+  "cash_and_equivalents",
+  "working_capital",
+  "scrubbers_value",
+  "is_published",
+  "dividend_policy",
+  "dividend_payout_ratio",
+  "base_div_q1",
+  "base_div_q2",
+  "base_div_q3",
+  "base_div_q4",
+  "capex_q1",
+  "capex_q2",
+  "capex_q3",
+  "capex_q4",
+  "debt_repaid_q1",
+  "debt_repaid_q2",
+  "debt_repaid_q3",
+  "debt_repaid_q4",
+  "fleet_value_q1",
+  "fleet_value_q2",
+  "fleet_value_q3",
+  "fleet_value_q4",
+  "other_revenues",
+  "currency",
+  "show_nav",
+];
+
+const FLEET_CSV_HEADERS = [
+  "company_ticker",
+  "quarter",
+  "vessel_type",
+  "vessel_count",
+  "operating_days",
+  "default_tce",
+  "pricing_unit",
+];
 
 export default function AdminShippingModelsPage() {
   const [activeTab, setActiveTab] = useState("financials"); // "financials" | "fleet"
@@ -34,10 +90,8 @@ export default function AdminShippingModelsPage() {
           cache: "no-store",
         }),
       ]);
-
       const finJson = await finRes.json();
       const flJson = await flRes.json();
-
       setFinancials(Array.isArray(finJson?.rows) ? finJson.rows : Array.isArray(finJson) ? finJson : []);
       setFleet(Array.isArray(flJson?.rows) ? flJson.rows : Array.isArray(flJson) ? flJson : []);
     } catch (err) {
@@ -63,7 +117,6 @@ export default function AdminShippingModelsPage() {
     return financials.filter((row) => {
       const curr = String(row.currency || "USD").trim().toUpperCase();
       if (onlyNonUsd && curr === "USD") return false;
-
       if (searchTerm.trim()) {
         const q = searchTerm.trim().toLowerCase();
         const t = String(row.ticker || "").toLowerCase();
@@ -86,6 +139,74 @@ export default function AdminShippingModelsPage() {
     );
   }, [fleet, searchTerm]);
 
+  // Descargar plantilla CSV con la columna show_nav incluida
+  const handleDownloadTemplate = () => {
+    const isFin = activeTab === "financials";
+    const headers = isFin ? FINANCIALS_CSV_HEADERS : FLEET_CSV_HEADERS;
+    const sampleRow = isFin
+      ? [
+          "TICKER",
+          "Company Name",
+          "NYSE",
+          "Tankers",
+          "15.50",
+          "50000000",
+          "5000000",
+          "8000000",
+          "3000000",
+          "0",
+          "0",
+          "0.25",
+          "0.25",
+          "0.25",
+          "0.25",
+          "0.25",
+          "800000000",
+          "0.9950",
+          "300000000",
+          "100000000",
+          "20000000",
+          "0",
+          "true",
+          "fixed",
+          "0.6000",
+          "0",
+          "0",
+          "0",
+          "0",
+          "0",
+          "0",
+          "0",
+          "0",
+          "0",
+          "0",
+          "0",
+          "0",
+          "800000000",
+          "800000000",
+          "800000000",
+          "800000000",
+          "0",
+          "USD",
+          "1",
+        ]
+      : ["TICKER", "Q1 2027", "VLCC", "10", "900", "45000", "day"];
+
+    const csvContent = "\uFEFF" + headers.join(",") + "\n" + sampleRow.join(",") + "\n";
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.setAttribute(
+      "download",
+      isFin ? "template_shipping_financials.csv" : "template_shipping_quarterly_fleet.csv"
+    );
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
   // Iniciar edición de precio de una fila
   const startEditing = (row) => {
     setEditingTicker(row.ticker);
@@ -105,7 +226,6 @@ export default function AdminShippingModelsPage() {
       setStatusMsg({ type: "error", text: `Introduce un precio válido mayor que 0 para ${ticker}.` });
       return;
     }
-
     setSavingPrice(true);
     setStatusMsg(null);
     try {
@@ -114,12 +234,10 @@ export default function AdminShippingModelsPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ticker, share_price: parsed }),
       });
-
       const json = await res.json();
       if (!res.ok) {
         throw new Error(json?.error || "No se pudo actualizar el precio");
       }
-
       // Actualizar estado local al instante
       setFinancials((prev) =>
         prev.map((item) =>
@@ -128,7 +246,6 @@ export default function AdminShippingModelsPage() {
             : item
         )
       );
-
       setEditingTicker(null);
       setEditPriceValue("");
       setStatusMsg({
@@ -142,18 +259,18 @@ export default function AdminShippingModelsPage() {
     }
   };
 
-  // Borrar una fila (compatible con tu endpoint /api/admin/delete)
+  // Borrar una fila (envía siempre { table, id: identifier })
   const handleDeleteRow = async (table, identifier) => {
+    if (!identifier && identifier !== 0) {
+      setStatusMsg({ type: "error", text: "Identificador no válido para eliminar." });
+      return;
+    }
     if (!window.confirm(`¿Seguro que deseas eliminar ${identifier} de ${table}?`)) return;
     try {
       const res = await fetch("/api/admin/delete", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(
-          table === "shipping_company_financials"
-            ? { table, ticker: identifier }
-            : { table, id: identifier }
-        ),
+        body: JSON.stringify({ table, id: identifier }),
       });
       if (!res.ok) {
         const errJson = await res.json();
@@ -172,10 +289,8 @@ export default function AdminShippingModelsPage() {
       .replace(/^\uFEFF/, "")
       .split(/\r?\n/)
       .filter((l) => l.trim().length > 0 && !l.trim().toLowerCase().startsWith("sep="));
-
     if (cleanLines.length < 2) return [];
     const delimiter = cleanLines[0].includes(";") && !cleanLines[0].includes(",") ? ";" : ",";
-
     const splitLine = (line) => {
       const result = [];
       let current = "";
@@ -194,7 +309,6 @@ export default function AdminShippingModelsPage() {
       result.push(current.trim());
       return result;
     };
-
     const headers = splitLine(cleanLines[0]);
     return cleanLines.slice(1).map((line) => {
       const values = splitLine(line);
@@ -209,32 +323,42 @@ export default function AdminShippingModelsPage() {
   const handleCsvUpload = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-
     setUploading(true);
     setStatusMsg(null);
     try {
       const text = await file.text();
-      const rows = parseCsvText(text);
-      if (rows.length === 0) {
+      const rawRows = parseCsvText(text);
+      if (rawRows.length === 0) {
         throw new Error("El archivo CSV está vacío o no tiene filas válidas.");
       }
-
       const targetTable =
         activeTab === "financials"
           ? "shipping_company_financials"
           : "shipping_quarterly_fleet";
+
+      // Normaliza show_nav a 1 o 0 cuando se sube el CSV de financials
+      const rows =
+        activeTab === "financials"
+          ? rawRows.map((row) => ({
+              ...row,
+              show_nav:
+                row.show_nav !== undefined && String(row.show_nav).trim() !== ""
+                  ? Number(row.show_nav) === 0
+                    ? 0
+                    : 1
+                  : 1,
+            }))
+          : rawRows;
 
       const res = await fetch("/api/admin/bulk-insert", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ table: targetTable, data: rows }),
       });
-
       const json = await res.json();
       if (!res.ok) {
         throw new Error(json?.error || "Error importando CSV");
       }
-
       setStatusMsg({
         type: "success",
         text: `Importación completada en ${targetTable}: ${rows.length} filas procesadas.`,
@@ -303,7 +427,6 @@ export default function AdminShippingModelsPage() {
           >
             1. Financials ({financials.length})
           </button>
-
           <button
             onClick={() => {
               setActiveTab("fleet");
@@ -319,7 +442,7 @@ export default function AdminShippingModelsPage() {
           </button>
         </div>
 
-        {/* BARRA DE HERRAMIENTAS: FILTRO NO-USD + BUSCADOR + SUBIDA CSV */}
+        {/* BARRA DE HERRAMIENTAS: FILTRO NO-USD + BUSCADOR + PLANTILLA Y SUBIDA CSV */}
         <div className="mt-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-slate-900/70 border border-slate-800 p-4 rounded-2xl">
           <div className="flex flex-wrap items-center gap-3">
             {activeTab === "financials" && (
@@ -344,7 +467,6 @@ export default function AdminShippingModelsPage() {
                 </span>
               </button>
             )}
-
             <input
               type="text"
               value={searchTerm}
@@ -358,8 +480,15 @@ export default function AdminShippingModelsPage() {
             />
           </div>
 
-          {/* BOTÓN SUBIR CSV */}
-          <div className="flex items-center gap-3">
+          {/* BOTONES DESCARGAR PLANTILLA Y SUBIR CSV */}
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={handleDownloadTemplate}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-extrabold text-xs uppercase tracking-wider cursor-pointer transition-colors"
+            >
+              Plantilla CSV ({activeTab})
+            </button>
             <label className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs uppercase tracking-wider cursor-pointer transition-colors">
               <span>{uploading ? "Subiendo CSV..." : `Subir CSV (${activeTab})`}</span>
               <input
@@ -386,6 +515,7 @@ export default function AdminShippingModelsPage() {
                     <th className="py-3.5 px-4">Empresa</th>
                     <th className="py-3.5 px-4">Sector</th>
                     <th className="py-3.5 px-4 text-center">Moneda</th>
+                    <th className="py-3.5 px-4 text-center">NAV</th>
                     <th className="py-3.5 px-4 text-right">Precio Acción (Local)</th>
                     <th className="py-3.5 px-4 text-right">Acciones</th>
                   </tr>
@@ -395,7 +525,10 @@ export default function AdminShippingModelsPage() {
                     const isEditing = editingTicker === row.ticker;
                     const curr = String(row.currency || "USD").toUpperCase();
                     const isNonUsd = curr !== "USD";
-
+                    const hasNav =
+                      row.show_nav === undefined || row.show_nav === null
+                        ? true
+                        : Number(row.show_nav) !== 0;
                     return (
                       <tr
                         key={row.ticker}
@@ -417,6 +550,17 @@ export default function AdminShippingModelsPage() {
                             }`}
                           >
                             {curr}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 text-center">
+                          <span
+                            className={`px-2 py-0.5 rounded font-bold text-[10px] ${
+                              hasNav
+                                ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
+                                : "bg-slate-800 text-slate-400 border border-slate-700"
+                            }`}
+                          >
+                            {hasNav ? "1 (Sí)" : "0 (No)"}
                           </span>
                         </td>
 
@@ -496,10 +640,9 @@ export default function AdminShippingModelsPage() {
                       </tr>
                     );
                   })}
-
                   {filteredFinancials.length === 0 && (
                     <tr>
-                      <td colSpan={6} className="py-8 text-center text-slate-400">
+                      <td colSpan={7} className="py-8 text-center text-slate-400">
                         No hay empresas que coincidan con el filtro actual.
                       </td>
                     </tr>
@@ -519,6 +662,7 @@ export default function AdminShippingModelsPage() {
                     <th className="py-3.5 px-4 text-right">Días Op.</th>
                     <th className="py-3.5 px-4 text-right">TCE Default</th>
                     <th className="py-3.5 px-4 text-center">Unidad</th>
+                    <th className="py-3.5 px-4 text-right">Acciones</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/70 text-xs">
@@ -535,8 +679,26 @@ export default function AdminShippingModelsPage() {
                       <td className="py-2.5 px-4 text-center uppercase text-[10px] text-slate-400">
                         {row.pricing_unit || "day"}
                       </td>
+                      <td className="py-2.5 px-4 text-right">
+                        {row.id !== undefined && row.id !== null && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteRow("shipping_quarterly_fleet", row.id)}
+                            className="px-2.5 py-1 rounded-lg bg-rose-500/10 hover:bg-rose-500 hover:text-white text-rose-300 border border-rose-500/30 font-bold text-[11px] uppercase transition-colors cursor-pointer"
+                          >
+                            Borrar
+                          </button>
+                        )}
+                      </td>
                     </tr>
                   ))}
+                  {filteredFleet.length === 0 && (
+                    <tr>
+                      <td colSpan={8} className="py-8 text-center text-slate-400">
+                        No hay registros de flota que coincidan con el filtro actual.
+                      </td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
             </div>

@@ -20,7 +20,6 @@ export async function GET(request, { params }) {
     const resolvedParams = await params;
     const rawTicker = resolvedParams?.ticker || "";
     const ticker = String(rawTicker).trim().toUpperCase();
-
     if (!ticker) {
       return NextResponse.json({ error: "Ticker requerido" }, { status: 400 });
     }
@@ -29,7 +28,6 @@ export async function GET(request, { params }) {
       `SELECT * FROM shipping_company_financials WHERE UPPER(ticker) = $1 LIMIT 1`,
       [ticker]
     );
-
     if (!companyRes.rows || companyRes.rows.length === 0) {
       return NextResponse.json(
         { error: "Naviera no encontrada en base de datos", foundInDb: false },
@@ -45,7 +43,6 @@ export async function GET(request, { params }) {
 
     let fxRate = 1;
     let fxUpdatedAt = null;
-
     if (lookupCurrency !== "USD") {
       try {
         const fxRes = await query(
@@ -70,8 +67,8 @@ export async function GET(request, { params }) {
        ORDER BY quarter_order ASC, id ASC`,
       [ticker]
     );
-    const fleetRows = fleetRes.rows || [];
 
+    const fleetRows = fleetRes.rows || [];
     const quartersList = [];
     const seenQuarters = new Set();
     fleetRows.forEach((f) => {
@@ -91,14 +88,16 @@ export async function GET(request, { params }) {
       if (!activeQuarters.includes(f.quarter)) return;
       const vType = f.vessel_type;
       const rawUnit = String(f.pricing_unit || "day").trim().toLowerCase();
-      const unit = rawUnit === "teu" || rawUnit === "ffe" ? rawUnit : "day";
+      const unit = ["teu", "ffe", "cbm", "cbt"].includes(rawUnit) ? rawUnit : "day";
+      const isVolumeCbm = unit === "cbm" || unit === "cbt";
+      const isContainer = unit === "teu" || unit === "ffe";
 
       if (!vesselMap.has(vType)) {
         vesselMap.set(vType, {
           type: vType,
           pricingUnit: unit,
-          minTce: unit === "day" ? 5000 : 200,
-          maxTce: unit === "day" ? 200000 : 6000,
+          minTce: isVolumeCbm ? 10 : isContainer ? 200 : 5000,
+          maxTce: isVolumeCbm ? 500 : isContainer ? 6000 : 200000,
           countByQuarter: {},
           daysByQuarter: {},
           defaultTceByQuarter: {},
@@ -169,6 +168,11 @@ export async function GET(request, { params }) {
         ? Number(fleetAdjRaw)
         : 0.995;
 
+    const showNavFlag =
+      row.show_nav !== null && row.show_nav !== undefined && Number(row.show_nav) === 0
+        ? 0
+        : 1;
+
     const formattedCompany = {
       foundInDb: true,
       ticker: row.ticker,
@@ -177,6 +181,8 @@ export async function GET(request, { params }) {
       fxUpdatedAt,
       name: row.name,
       segment: row.segment || "Shipping",
+      showNav: showNavFlag,
+      show_nav: showNavFlag,
       sharePrice: Number(row.share_price) || 0,
       dilutedShares: Number(row.diluted_shares) || 0,
       otherRevenues: Number(row.other_revenues) || 0,
