@@ -153,7 +153,7 @@ export default async function DashboardHubPage() {
           </div>
 
           <div className="px-6 py-4 text-[13px] text-center text-slate-600 dark:text-slate-300 font-medium border-b border-slate-100 dark:border-white/10 leading-relaxed 2xl:min-h-[116px] flex items-center justify-center">
-            Track and analyze key shipping companies with comprehensive financial, market data and interactive simulator.
+            Track and analyze key shipping companies with comprehensive financial, market data and interactive simulator, in real time.
           </div>
 
           <div className="flex-1 flex flex-col justify-center bg-[#F8FAFC] dark:bg-[#060F1E]/85">
@@ -289,7 +289,7 @@ export default async function DashboardHubPage() {
           </div>
 
           <div className="px-6 py-4 text-[13px] text-center text-slate-600 dark:text-slate-300 font-medium border-b border-slate-100 dark:border-white/10 leading-relaxed 2xl:min-h-[116px] flex items-center justify-center">
-            Download professional Excel financial models for 23 publicly traded shipping companies in the tanker and dry bulk sectors, along with a Master file that provides a summarized overview of all the information at a glance.
+            Download professional Excel financial models for 23 publicly traded shipping companies in the tanker and dry bulk sectors, along with a Master file that provides a summarized overview of all the information at a glance. With daily updates included!
           </div>
 
           <div className="flex-1 flex flex-col justify-center bg-[#F8FAFC] dark:bg-[#060F1E]/85">

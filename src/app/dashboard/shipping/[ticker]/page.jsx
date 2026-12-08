@@ -739,7 +739,7 @@ export default function ShippingCompanyDetailPage() {
               {showNav && (
                 <tr className="hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-colors">
                   <td className="py-2.5 px-3 sm:px-4 font-sans text-slate-600 dark:text-slate-300">
-                    Adjusted Fleet Value (Coeff: {company.fleetAdjCoefficient}x)
+                    Adjusted Fleet Value
                   </td>
                   {quarters.map((q) => (
                     <td key={q} className="py-2.5 px-2 text-right text-slate-600 dark:text-slate-300">
