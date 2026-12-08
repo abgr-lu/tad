@@ -45,9 +45,8 @@ function formatCompanyName(rawName = "") {
 }
 
 // Devuelve configuración del deslizador según si es tarifa diaria ('day'), contenedor ('teu'/'ffe') o volumen ('cbm')
-function getSliderConfig(vessel) {
+function getSliderConfig(vessel, companySegment = "") {
   const unit = String(vessel.pricingUnit || "day").trim().toLowerCase();
-
   if (unit === "cbm" || unit === "cbt") {
     return {
       isVolumeUnit: true,
@@ -60,7 +59,6 @@ function getSliderConfig(vessel) {
       maxLabel: "$500",
     };
   }
-
   if (unit === "teu" || unit === "ffe") {
     return {
       isVolumeUnit: true,
@@ -74,21 +72,38 @@ function getSliderConfig(vessel) {
     };
   }
 
-  const normalized = String(vessel.type || "").toLowerCase();
-  const maxDaily =
-    normalized.includes("vlcc") ||
-    normalized.includes("suezmax") ||
-    normalized.includes("drillship") ||
-    normalized.includes("semisub") ||
-    normalized.includes("jackup") ||
-    normalized.includes("offshore") ||
-    normalized.includes("flng")
-      ? 1000000
-      : normalized.includes("aframax") ||
-        normalized.includes("lr2") ||
-        normalized.includes("lng")
-      ? 300000
-      : 200000;
+  const normalizedType = String(vessel.type || "").toLowerCase();
+  const normalizedSegment = String(companySegment || "").toLowerCase();
+
+  const isOffshoreOrHighRate =
+    normalizedSegment.includes("offshore") ||
+    normalizedType.includes("vlcc") ||
+    normalizedType.includes("suezmax") ||
+    normalizedType.includes("drillship") ||
+    normalizedType.includes("semisub") ||
+    normalizedType.includes("semi-sub") ||
+    normalizedType.includes("jackup") ||
+    normalizedType.includes("jack-up") ||
+    normalizedType.includes("offshore") ||
+    normalizedType.includes("psv") ||
+    normalizedType.includes("ahts") ||
+    normalizedType.includes("osv") ||
+    normalizedType.includes("subsea") ||
+    normalizedType.includes("rov") ||
+    normalizedType.includes("msv") ||
+    normalizedType.includes("csv") ||
+    normalizedType.includes("fpso") ||
+    normalizedType.includes("fso") ||
+    normalizedType.includes("rig") ||
+    normalizedType.includes("flng");
+
+  const maxDaily = isOffshoreOrHighRate
+    ? 1000000
+    : normalizedType.includes("aframax") ||
+      normalizedType.includes("lr2") ||
+      normalizedType.includes("lng")
+    ? 300000
+    : 200000;
 
   return {
     isVolumeUnit: false,
@@ -101,6 +116,13 @@ function getSliderConfig(vessel) {
     maxLabel: `$${Math.round(maxDaily / 1000).toLocaleString("en-US")}k`,
   };
 }
+
+const NAV_SENSITIVITY_SHOCKS = [
+  { key: "minus20", label: "-20%", pct: -0.2 },
+  { key: "minus10", label: "-10%", pct: -0.1 },
+  { key: "plus10", label: "+10%", pct: 0.1 },
+  { key: "plus20", label: "+20%", pct: 0.2 },
+];
 
 export default function ShippingCompanyDetailPage() {
   const params = useParams();
@@ -158,7 +180,24 @@ export default function ShippingCompanyDetailPage() {
   const isNonUsd = stockCurrency !== "USD";
   const fxRate = isNonUsd && Number(company?.fxRate) > 0 ? Number(company.fxRate) : 1;
 
-  // Controla si se muestra NAV, cálculo detallado del NAV y P/NAV (1 = mostrar, 0 = ocultar)
+  // Coeficiente de ajuste sobre el valor de la flota trimestre a trimestre
+  const fleetAdjCoeff = useMemo(() => {
+    if (!company) return 1;
+    const candidates = [
+      company.fleetAdjCoefficient,
+      company.fleet_adj_coefficient,
+      company.fleetCoefficient,
+      company.fleet_coefficient,
+    ];
+    const found = candidates.find(
+      (val) => val !== undefined && val !== null && String(val).trim() !== ""
+    );
+    if (found === undefined) return 1;
+    const parsed = Number(String(found).trim().replace(",", "."));
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+  }, [company]);
+
+  // Controla si se muestra NAV, cálculo detallado del NAV, P/NAV y NAV SENSITIVE (1 = mostrar, 0 = ocultar)
   const showNav = useMemo(() => {
     if (!company) return true;
     const rawFlag = company.showNav !== undefined ? company.showNav : company.show_nav;
@@ -233,8 +272,23 @@ export default function ShippingCompanyDetailPage() {
     const dbPolicy = (company.dividendPolicy || "fixed").toLowerCase();
     const dbRatio = Number(company.dividendPayoutRatio) || 0;
     const otherRevenuesQ = Number(company.otherRevenues) || 0;
+    const quarterlyDa = Number(company.daQ) || 0;
+    const workingCap = Number(company.workingCapital) || 0;
+    const scrubbersVal = Number(company.scrubbersValue) || 0;
 
-    quarters.forEach((q) => {
+    // Valor base de flota del primer trimestre (Q1) para proyección acumulativa
+    const q1Key = quarters[0];
+    const rawFleetQ1 =
+      q1Key &&
+      company.fleetValueByQuarter?.[q1Key] !== undefined &&
+      company.fleetValueByQuarter?.[q1Key] !== null &&
+      Number(String(company.fleetValueByQuarter[q1Key]).replace(",", ".")) > 0
+        ? company.fleetValueByQuarter[q1Key]
+        : company.fleetValue ?? 0;
+    const baseFleetQ1 = Number(String(rawFleetQ1).replace(",", ".")) || 0;
+    let rollingFleet = baseFleetQ1;
+
+    quarters.forEach((q, idx) => {
       let quarterRevenue = 0;
       (company.vesselTypes || []).forEach((v) => {
         const units = v.daysByQuarter?.[q] || 0;
@@ -244,13 +298,13 @@ export default function ShippingCompanyDetailPage() {
       });
       const totalQuarterRevenue = quarterRevenue + otherRevenuesQ;
       const ebitda = totalQuarterRevenue - company.generalExpensesQ;
-      const ebit = ebitda - company.daQ;
+      const ebit = ebitda - quarterlyDa;
       const netIncome = ebit - company.interestQ - company.taxesQ;
       const epsUsd = company.dilutedShares > 0 ? netIncome / company.dilutedShares : 0;
-      const ocf = netIncome + company.daQ;
+      const ocf = netIncome + quarterlyDa;
       const ocfPerShareUsd = company.dilutedShares > 0 ? ocf / company.dilutedShares : 0;
-      const qCapex = company.capexByQuarter?.[q] || 0;
-      const qDebtRepaid = company.debtRepaidByQuarter?.[q] || 0;
+      const qCapex = Number(company.capexByQuarter?.[q]) || 0;
+      const qDebtRepaid = Number(company.debtRepaidByQuarter?.[q]) || 0;
       const fcf = ocf - qCapex;
       const fcfPerShareUsd = company.dilutedShares > 0 ? fcf / company.dilutedShares : 0;
 
@@ -271,25 +325,62 @@ export default function ShippingCompanyDetailPage() {
       const endDebt = Math.max(0, rollingDebt - qDebtRepaid);
       rollingDebt = endDebt;
       const endCash =
-        rollingCash + netIncome + company.daQ - qCapex - qDebtRepaid - paidDividendTotalUsd;
+        rollingCash + netIncome + quarterlyDa - qCapex - qDebtRepaid - paidDividendTotalUsd;
       rollingCash = endCash;
       prevQuarterDividendPerShareUsd = declaredDividendPerShareUsd;
 
-      const baseFleetValueQ =
-        company.fleetValueByQuarter?.[q] ?? company.fleetValue ?? 0;
-      const adjustedFleetValue =
-        baseFleetValueQ * (company.fleetAdjCoefficient ?? 1);
+      const rawFleetQ =
+        company.fleetValueByQuarter?.[q] !== undefined &&
+        company.fleetValueByQuarter?.[q] !== null
+          ? company.fleetValueByQuarter[q]
+          : company.fleetValue ?? 0;
+      const baseFleetValueQ = Number(String(rawFleetQ).replace(",", ".")) || 0;
+
+      // Si el coeficiente !== 1: Q1 parte del valor de flota de Q1 sin alterar; en Q2..Q4 aplica
+      // de forma acumulativa el coeficiente, resta D&A trimestral y suma el CAPEX del trimestre.
+      // Si el coeficiente === 1: respeta literalmente los valores cargados en cada trimestre.
+      let adjustedFleetValue;
+      if (fleetAdjCoeff !== 1) {
+        if (idx === 0) {
+          rollingFleet = baseFleetQ1;
+        } else {
+          rollingFleet = Math.max(0, rollingFleet * fleetAdjCoeff - quarterlyDa + qCapex);
+        }
+        adjustedFleetValue = rollingFleet;
+      } else {
+        adjustedFleetValue = baseFleetValueQ;
+      }
+
       const netAssetsUsd =
-        adjustedFleetValue -
-        endDebt +
-        endCash +
-        company.workingCapital +
-        company.scrubbersValue;
+        adjustedFleetValue - endDebt + endCash + workingCap + scrubbersVal;
+
       const navPerShareUsd =
         company.dilutedShares > 0 ? netAssetsUsd / company.dilutedShares : 0;
       const navPerShareLocal = navPerShareUsd * fxRate;
       const priceToNav =
         navPerShareLocal > 0 ? company.sharePrice / navPerShareLocal : null;
+
+      // Cálculo de sensibilidad del NAV (-20%, -10%, +10%, +20% sobre Adjusted Fleet Value)
+      const sensitivityByShock = {};
+      NAV_SENSITIVITY_SHOCKS.forEach(({ key, pct }) => {
+        const shockedFleetValue = adjustedFleetValue * (1 + pct);
+        const shockedNetAssetsUsd =
+          shockedFleetValue - endDebt + endCash + workingCap + scrubbersVal;
+        const shockedNavPerShareUsd =
+          company.dilutedShares > 0 ? shockedNetAssetsUsd / company.dilutedShares : 0;
+        const shockedNavPerShareLocal = shockedNavPerShareUsd * fxRate;
+        const shockedPriceToNav =
+          shockedNavPerShareLocal > 0
+            ? company.sharePrice / shockedNavPerShareLocal
+            : null;
+        sensitivityByShock[key] = {
+          fleetValue: shockedFleetValue,
+          netAssets: shockedNetAssetsUsd,
+          navPerShare: shockedNavPerShareLocal,
+          priceToNav: shockedPriceToNav,
+          isNegativeNav: shockedNavPerShareLocal < 0,
+        };
+      });
 
       byQuarter[q] = {
         quarterRevenue,
@@ -309,16 +400,18 @@ export default function ShippingCompanyDetailPage() {
         paidDividendTotalUsd,
         endDebt,
         endCash,
+        baseFleetValueQ,
         adjustedFleetValue,
         netAssets: netAssetsUsd,
         navPerShare: navPerShareLocal,
         priceToNav,
+        sensitivityByShock,
       };
 
       ntmRevenues += quarterRevenue;
       ntmGeneralExpenses += company.generalExpensesQ;
       ntmEbitda += ebitda;
-      ntmDa += company.daQ;
+      ntmDa += quarterlyDa;
       ntmEbit += ebit;
       ntmInterest += company.interestQ;
       ntmTaxes += company.taxesQ;
@@ -335,9 +428,22 @@ export default function ShippingCompanyDetailPage() {
     const ntmEpsUsd = company.dilutedShares > 0 ? ntmNetIncome / company.dilutedShares : 0;
     const ntmOcfPerShareUsd = company.dilutedShares > 0 ? ntmOcf / company.dilutedShares : 0;
     const ntmFcfPerShareUsd = company.dilutedShares > 0 ? ntmFcf / company.dilutedShares : 0;
-    const ntmAdjPer = ntmNetIncome > 0 ? marketCapUsd / ntmNetIncome : null;
-    const ntmAdjEvEbitda = ntmEbitda > 0 ? ntmEnterpriseValueUsd / ntmEbitda : null;
-    const ntmAdjPFcf = ntmFcf > 0 ? marketCapUsd / ntmFcf : null;
+
+    // Múltiplos NTM: si el resultado es negativo o <= 0, devuelve "Neg." en lugar de "N/A" o cifras negativas
+    const ntmAdjPer =
+      ntmNetIncome > 0 && marketCapUsd > 0 ? marketCapUsd / ntmNetIncome : null;
+    const ntmAdjPerNeg = ntmNetIncome < 0;
+
+    const ntmAdjEvEbitda =
+      ntmEnterpriseValueUsd > 0 && ntmEbitda > 0
+        ? ntmEnterpriseValueUsd / ntmEbitda
+        : null;
+    const ntmAdjEvEbitdaNeg = ntmEnterpriseValueUsd < 0 || ntmEbitda < 0;
+
+    const ntmAdjPFcf =
+      ntmFcf > 0 && marketCapUsd > 0 ? marketCapUsd / ntmFcf : null;
+    const ntmAdjPFcfNeg = ntmFcf < 0;
+
     const ntmDividendYieldPct =
       company.sharePrice > 0
         ? (ntmDividendsDeclaredPerShareLocal / company.sharePrice) * 100
@@ -367,23 +473,26 @@ export default function ShippingCompanyDetailPage() {
         ntmDividendYieldPct,
         ntmEnterpriseValueUsd,
         ntmAdjPer,
+        ntmAdjPerNeg,
         ntmAdjEvEbitda,
+        ntmAdjEvEbitdaNeg,
         ntmAdjPFcf,
+        ntmAdjPFcfNeg,
         endFleetValue: lastQ.adjustedFleetValue || 0,
         endNetAssets: lastQ.netAssets || 0,
         endNavPerShare: lastQ.navPerShare || 0,
         endPriceToNav: lastQ.priceToNav ?? null,
+        endSensitivityByShock: lastQ.sensitivityByShock || {},
         endDebt: rollingDebt,
         endCash: rollingCash,
       },
     };
-  }, [company, quarters, tceByQuarter, marketCapUsd, fxRate]);
+  }, [company, quarters, tceByQuarter, marketCapUsd, fxRate, fleetAdjCoeff]);
 
   const formatMillions = (val) => {
     const millions = (val || 0) / 1e6;
     return `${millions < 0 ? "-" : ""}$${Math.abs(millions).toFixed(2)}M`;
   };
-
   const formatCurrency = (val) => `$${Math.round(val || 0).toLocaleString("en-US")}`;
 
   if (loadingDb) {
@@ -451,6 +560,36 @@ export default function ShippingCompanyDetailPage() {
     navPerShare: 0,
     priceToNav: null,
   };
+
+  const perDisplay =
+    modelResults.ntm.ntmAdjPer !== null
+      ? `${modelResults.ntm.ntmAdjPer.toFixed(1)}x`
+      : modelResults.ntm.ntmAdjPerNeg
+      ? "Neg."
+      : "N/A";
+  const perTooltip = modelResults.ntm.ntmAdjPerNeg
+    ? "Negative NTM Net Income (Not Meaningful for P/E comparison)"
+    : undefined;
+
+  const evEbitdaDisplay =
+    modelResults.ntm.ntmAdjEvEbitda !== null
+      ? `${modelResults.ntm.ntmAdjEvEbitda.toFixed(1)}x`
+      : modelResults.ntm.ntmAdjEvEbitdaNeg
+      ? "Neg."
+      : "N/A";
+  const evEbitdaTooltip = modelResults.ntm.ntmAdjEvEbitdaNeg
+    ? "Negative Enterprise Value or NTM EBITDA (Not Meaningful for EV/EBITDA comparison)"
+    : undefined;
+
+  const pfcfDisplay =
+    modelResults.ntm.ntmAdjPFcf !== null
+      ? `${modelResults.ntm.ntmAdjPFcf.toFixed(1)}x`
+      : modelResults.ntm.ntmAdjPFcfNeg
+      ? "Neg."
+      : "N/A";
+  const pfcfTooltip = modelResults.ntm.ntmAdjPFcfNeg
+    ? "Negative NTM Free Cash Flow (Not Meaningful for P/FCF comparison)"
+    : undefined;
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto animate-fade-in pb-12 font-sans">
@@ -544,20 +683,16 @@ export default function ShippingCompanyDetailPage() {
         )}
         <KpiCard
           label="NTM Adj. PER"
-          value={
-            modelResults.ntm.ntmAdjPer !== null
-              ? `${modelResults.ntm.ntmAdjPer.toFixed(1)}x`
-              : "N/A"
-          }
+          value={perDisplay}
+          tooltip={perTooltip}
+          isNegative={modelResults.ntm.ntmAdjPerNeg}
           highlight
         />
         <KpiCard
           label="NTM Adj. EV / EBITDA"
-          value={
-            modelResults.ntm.ntmAdjEvEbitda !== null
-              ? `${modelResults.ntm.ntmAdjEvEbitda.toFixed(1)}x`
-              : "N/A"
-          }
+          value={evEbitdaDisplay}
+          tooltip={evEbitdaTooltip}
+          isNegative={modelResults.ntm.ntmAdjEvEbitdaNeg}
           highlight
         />
         <KpiCard
@@ -632,11 +767,16 @@ export default function ShippingCompanyDetailPage() {
               tceByQuarter[activeSimulatorQuarter]?.[vessel.type] ?? defaultRateForQ;
             const countInQ = vessel.countByQuarter?.[activeSimulatorQuarter] ?? 0;
             const unitsInQ = vessel.daysByQuarter?.[activeSimulatorQuarter] ?? 0;
-            const sliderCfg = getSliderConfig(vessel);
+            const sliderCfg = getSliderConfig(vessel, company.segment);
+            const effectiveMaxRate = Math.max(sliderCfg.maxRate, defaultRateForQ);
+            const effectiveMaxLabel = sliderCfg.isVolumeUnit
+              ? sliderCfg.maxLabel
+              : `$${Math.round(effectiveMaxRate / 1000).toLocaleString("en-US")}k`;
             const diffPct =
               defaultRateForQ > 0
                 ? ((currentRate - defaultRateForQ) / defaultRateForQ) * 100
                 : 0;
+
             return (
               <div
                 key={vessel.type}
@@ -662,7 +802,7 @@ export default function ShippingCompanyDetailPage() {
                       onChange={(e) => {
                         const rawDigits = e.target.value.replace(/[^0-9]/g, "");
                         const numericVal =
-                          rawDigits === "" ? 0 : Math.min(Number(rawDigits), sliderCfg.maxRate);
+                          rawDigits === "" ? 0 : Math.min(Number(rawDigits), effectiveMaxRate);
                         handleTceChange(activeSimulatorQuarter, vessel.type, numericVal);
                       }}
                       className="w-24 bg-white dark:bg-slate-800/95 border border-slate-300 dark:border-blue-400/40 rounded-lg px-2 py-1 text-xs font-mono font-extrabold text-blue-600 dark:text-white text-right tabular-nums focus:outline-none focus:border-amber-400"
@@ -672,9 +812,9 @@ export default function ShippingCompanyDetailPage() {
                 <input
                   type="range"
                   min={sliderCfg.minRate}
-                  max={sliderCfg.maxRate}
+                  max={effectiveMaxRate}
                   step={sliderCfg.step}
-                  value={Math.min(currentRate, sliderCfg.maxRate)}
+                  value={Math.min(currentRate, effectiveMaxRate)}
                   onChange={(e) =>
                     handleTceChange(activeSimulatorQuarter, vessel.type, e.target.value)
                   }
@@ -695,7 +835,7 @@ export default function ShippingCompanyDetailPage() {
                       </span>
                     )}
                   </span>
-                  <span>{sliderCfg.maxLabel}</span>
+                  <span>{effectiveMaxLabel}</span>
                 </div>
               </div>
             );
@@ -740,6 +880,11 @@ export default function ShippingCompanyDetailPage() {
                 <tr className="hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-colors">
                   <td className="py-2.5 px-3 sm:px-4 font-sans text-slate-600 dark:text-slate-300">
                     Adjusted Fleet Value
+                    {fleetAdjCoeff !== 1 && (
+                      <span className="ml-1.5 text-[10px] font-mono font-bold text-amber-400">
+                        (×{fleetAdjCoeff} - D&amp;A + CAPEX)
+                      </span>
+                    )}
                   </td>
                   {quarters.map((q) => (
                     <td key={q} className="py-2.5 px-2 text-right text-slate-600 dark:text-slate-300">
@@ -857,7 +1002,7 @@ export default function ShippingCompanyDetailPage() {
                 </tr>
               )}
 
-              {/* MÚLTIPLOS NTM (12M): Celdas trimestrales neutras apagadas + destacado verde solo en NTM (12M) */}
+              {/* MÚLTIPLOS NTM (12M): Celdas trimestrales neutras apagadas + destacado solo en NTM (12M) */}
               <tr
                 className={`${
                   !showNav ? "border-t border-slate-200 dark:border-slate-800" : ""
@@ -878,7 +1023,6 @@ export default function ShippingCompanyDetailPage() {
                   {modelResults.ntm.ntmDividendYieldPct.toFixed(1)}%
                 </td>
               </tr>
-
               <tr className="font-bold">
                 <td className="py-3 px-3 sm:px-4 font-sans font-bold text-emerald-700 dark:text-emerald-400">
                   Adjusted PER (NTM)
@@ -891,13 +1035,17 @@ export default function ShippingCompanyDetailPage() {
                     &bull;
                   </td>
                 ))}
-                <td className="py-3 px-3 text-right font-black bg-emerald-500/15 dark:bg-emerald-500/20 border-l border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-sm">
-                  {modelResults.ntm.ntmAdjPer !== null
-                    ? `${modelResults.ntm.ntmAdjPer.toFixed(1)}x`
-                    : "N/A"}
+                <td
+                  title={perTooltip}
+                  className={`py-3 px-3 text-right font-black border-l text-sm ${
+                    modelResults.ntm.ntmAdjPerNeg
+                      ? "bg-slate-200/70 dark:bg-slate-800/80 border-slate-300 dark:border-slate-700 text-slate-500 dark:text-slate-400 cursor-help"
+                      : "bg-emerald-500/15 dark:bg-emerald-500/20 border-emerald-500/30 text-emerald-700 dark:text-emerald-300"
+                  }`}
+                >
+                  {perDisplay}
                 </td>
               </tr>
-
               <tr className="font-bold">
                 <td className="py-3 px-3 sm:px-4 font-sans font-bold text-emerald-700 dark:text-emerald-400">
                   Adjusted EV / EBITDA (NTM)
@@ -910,13 +1058,17 @@ export default function ShippingCompanyDetailPage() {
                     &bull;
                   </td>
                 ))}
-                <td className="py-3 px-3 text-right font-black bg-emerald-500/15 dark:bg-emerald-500/20 border-l border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-sm">
-                  {modelResults.ntm.ntmAdjEvEbitda !== null
-                    ? `${modelResults.ntm.ntmAdjEvEbitda.toFixed(1)}x`
-                    : "N/A"}
+                <td
+                  title={evEbitdaTooltip}
+                  className={`py-3 px-3 text-right font-black border-l text-sm ${
+                    modelResults.ntm.ntmAdjEvEbitdaNeg
+                      ? "bg-slate-200/70 dark:bg-slate-800/80 border-slate-300 dark:border-slate-700 text-slate-500 dark:text-slate-400 cursor-help"
+                      : "bg-emerald-500/15 dark:bg-emerald-500/20 border-emerald-500/30 text-emerald-700 dark:text-emerald-300"
+                  }`}
+                >
+                  {evEbitdaDisplay}
                 </td>
               </tr>
-
               <tr className="font-bold">
                 <td className="py-3 px-3 sm:px-4 font-sans font-bold text-emerald-700 dark:text-emerald-400">
                   Adjusted P / FCF (NTM)
@@ -929,10 +1081,15 @@ export default function ShippingCompanyDetailPage() {
                     &bull;
                   </td>
                 ))}
-                <td className="py-3 px-3 text-right font-black bg-emerald-500/15 dark:bg-emerald-500/20 border-l border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-sm">
-                  {modelResults.ntm.ntmAdjPFcf !== null
-                    ? `${modelResults.ntm.ntmAdjPFcf.toFixed(1)}x`
-                    : "N/A"}
+                <td
+                  title={pfcfTooltip}
+                  className={`py-3 px-3 text-right font-black border-l text-sm ${
+                    modelResults.ntm.ntmAdjPFcfNeg
+                      ? "bg-slate-200/70 dark:bg-slate-800/80 border-slate-300 dark:border-slate-700 text-slate-500 dark:text-slate-400 cursor-help"
+                      : "bg-emerald-500/15 dark:bg-emerald-500/20 border-emerald-500/30 text-emerald-700 dark:text-emerald-300"
+                  }`}
+                >
+                  {pfcfDisplay}
                 </td>
               </tr>
 
@@ -980,7 +1137,7 @@ export default function ShippingCompanyDetailPage() {
                 </td>
               </tr>
               {(company.vesselTypes || []).map((vessel) => {
-                const sliderCfg = getSliderConfig(vessel);
+                const sliderCfg = getSliderConfig(vessel, company.segment);
                 const totalNtmUnits = quarters.reduce(
                   (acc, q) => acc + (vessel.daysByQuarter?.[q] || 0),
                   0
@@ -1025,7 +1182,6 @@ export default function ShippingCompanyDetailPage() {
                   </tr>
                 );
               })}
-
               <tr className="bg-slate-50 dark:bg-[#0D1E36] font-bold text-slate-900 dark:text-white border-t border-slate-300 dark:border-blue-400/25">
                 <td className="py-3 px-3 sm:px-4 font-sans font-black">
                   {fleetRateMode !== "day"
@@ -1041,6 +1197,103 @@ export default function ShippingCompanyDetailPage() {
                   {formatMillions(modelResults.ntm.ntmRevenues)}
                 </td>
               </tr>
+
+              {/* BLOQUE: NAV SENSITIVE (solo si showNav = 1) */}
+              {showNav && (
+                <>
+                  <tr className="bg-slate-100/90 dark:bg-[#0F223D] border-t-2 border-slate-300 dark:border-blue-400/25">
+                    <td
+                      colSpan={2 + quarters.length}
+                      className="py-2.5 px-3 sm:px-4 font-sans font-black text-[10px] uppercase tracking-[0.15em] text-blue-700 dark:text-blue-300"
+                    >
+                      NAV SENSITIVE — ADJUSTED FLEET VALUE SHOCKS &amp; IMPLIED P / NAV
+                    </td>
+                  </tr>
+                  {NAV_SENSITIVITY_SHOCKS.map((shock) => {
+                    const isDownside = shock.pct < 0;
+                    const endSens = modelResults.ntm.endSensitivityByShock?.[shock.key] || {};
+                    const endPnavText =
+                      endSens.priceToNav !== null && endSens.priceToNav !== undefined
+                        ? `${endSens.priceToNav.toFixed(2)}x`
+                        : endSens.isNegativeNav
+                        ? "Neg."
+                        : "N/A";
+
+                    return (
+                      <tr
+                        key={`nav-sens-${shock.key}`}
+                        className="hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-colors"
+                      >
+                        <td className="py-2.5 px-3 sm:px-4 font-sans text-slate-700 dark:text-slate-300">
+                          <span
+                            className={`inline-block w-12 text-center font-mono font-extrabold text-[11px] px-1.5 py-0.5 rounded mr-2 ${
+                              isDownside
+                                ? "bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/25"
+                                : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/25"
+                            }`}
+                          >
+                            {shock.label}
+                          </span>
+                          <span className="font-semibold text-slate-800 dark:text-slate-200">
+                            Fleet Value ({shock.label})
+                          </span>
+                          <span className="block text-[10px] text-slate-400 mt-0.5 pl-14">
+                            Implied NAV / Share &amp; P / NAV
+                          </span>
+                        </td>
+                        {quarters.map((q) => {
+                          const sens =
+                            modelResults.byQuarter[q]?.sensitivityByShock?.[shock.key] || {};
+                          const qPnavText =
+                            sens.priceToNav !== null && sens.priceToNav !== undefined
+                              ? `${sens.priceToNav.toFixed(2)}x`
+                              : sens.isNegativeNav
+                              ? "Neg."
+                              : "N/A";
+
+                          return (
+                            <td
+                              key={`${shock.key}-${q}`}
+                              className="py-2.5 px-2 text-right text-slate-600 dark:text-slate-300"
+                            >
+                              <span className="block text-[10px] text-slate-500 dark:text-slate-400 font-mono">
+                                {formatMillions(sens.fleetValue)}
+                              </span>
+                              <span
+                                className={`font-bold ${
+                                  sens.isNegativeNav
+                                    ? "text-slate-400"
+                                    : isDownside
+                                    ? "text-rose-600 dark:text-rose-400"
+                                    : "text-emerald-700 dark:text-emerald-400"
+                                }`}
+                              >
+                                {formatSharePrice(sens.navPerShare || 0, stockCurrency)} ({qPnavText})
+                              </span>
+                            </td>
+                          );
+                        })}
+                        <td className="py-2.5 px-3 text-right bg-amber-400/[0.04] border-l border-amber-400/10 text-slate-700 dark:text-slate-200">
+                          <span className="block text-[10px] text-slate-500 dark:text-slate-400 font-mono">
+                            {formatMillions(endSens.fleetValue)}
+                          </span>
+                          <span
+                            className={`font-black ${
+                              endSens.isNegativeNav
+                                ? "text-slate-400"
+                                : isDownside
+                                ? "text-rose-600 dark:text-rose-400"
+                                : "text-emerald-700 dark:text-emerald-300"
+                            }`}
+                          >
+                            {formatSharePrice(endSens.navPerShare || 0, stockCurrency)} ({endPnavText})
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </>
+              )}
             </tbody>
           </table>
         </div>
@@ -1049,19 +1302,35 @@ export default function ShippingCompanyDetailPage() {
   );
 }
 
-function KpiCard({ label, value, highlight = false, isGold = false }) {
+function KpiCard({
+  label,
+  value,
+  highlight = false,
+  isGold = false,
+  isNegative = false,
+  tooltip = undefined,
+}) {
   const topLineGradient = isGold
     ? "via-amber-400"
+    : isNegative
+    ? "via-slate-400"
     : highlight
     ? "via-emerald-400"
     : "via-blue-400";
   const valueColor = isGold
     ? "text-amber-600 dark:text-amber-400"
+    : isNegative
+    ? "text-slate-500 dark:text-slate-400"
     : highlight
     ? "text-emerald-600 dark:text-emerald-400"
     : "text-slate-900 dark:text-white";
   return (
-    <div className="relative overflow-hidden bg-white dark:bg-gradient-to-b dark:from-[#0E1E36] dark:to-[#091426] border border-slate-200 dark:border-blue-400/20 hover:border-amber-400/50 rounded-2xl p-4 text-center shadow-sm hover:shadow-[0_12px_28px_rgba(2,12,27,0.45)] hover:-translate-y-0.5 transition-all duration-200">
+    <div
+      title={tooltip}
+      className={`relative overflow-hidden bg-white dark:bg-gradient-to-b dark:from-[#0E1E36] dark:to-[#091426] border border-slate-200 dark:border-blue-400/20 hover:border-amber-400/50 rounded-2xl p-4 text-center shadow-sm hover:shadow-[0_12px_28px_rgba(2,12,27,0.45)] hover:-translate-y-0.5 transition-all duration-200 ${
+        tooltip ? "cursor-help" : ""
+      }`}
+    >
       <div
         className={`absolute inset-x-4 top-0 h-[2px] bg-gradient-to-r from-transparent ${topLineGradient} to-transparent opacity-80`}
       />

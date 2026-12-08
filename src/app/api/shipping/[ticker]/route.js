@@ -15,11 +15,20 @@ const DEFAULT_FX_FALLBACK = {
   DKK: 6.9,
 };
 
+function parseDecimal(val, fallback = 0) {
+  if (val === null || val === undefined) return fallback;
+  const str = String(val).trim().replace(",", ".");
+  if (str === "") return fallback;
+  const num = Number(str);
+  return Number.isFinite(num) ? num : fallback;
+}
+
 export async function GET(request, { params }) {
   try {
     const resolvedParams = await params;
     const rawTicker = resolvedParams?.ticker || "";
     const ticker = String(rawTicker).trim().toUpperCase();
+
     if (!ticker) {
       return NextResponse.json({ error: "Ticker requerido" }, { status: 400 });
     }
@@ -28,6 +37,7 @@ export async function GET(request, { params }) {
       `SELECT * FROM shipping_company_financials WHERE UPPER(ticker) = $1 LIMIT 1`,
       [ticker]
     );
+
     if (!companyRes.rows || companyRes.rows.length === 0) {
       return NextResponse.json(
         { error: "Naviera no encontrada en base de datos", foundInDb: false },
@@ -104,9 +114,9 @@ export async function GET(request, { params }) {
         });
       }
       const vObj = vesselMap.get(vType);
-      vObj.countByQuarter[f.quarter] = Number(f.vessel_count) || 0;
-      vObj.daysByQuarter[f.quarter] = Number(f.operating_days) || 0;
-      vObj.defaultTceByQuarter[f.quarter] = Number(f.default_tce) || 0;
+      vObj.countByQuarter[f.quarter] = parseDecimal(f.vessel_count, 0);
+      vObj.daysByQuarter[f.quarter] = parseDecimal(f.operating_days, 0);
+      vObj.defaultTceByQuarter[f.quarter] = parseDecimal(f.default_tce, 0);
     });
 
     const fixedDividendsByQuarter = {};
@@ -115,37 +125,37 @@ export async function GET(request, { params }) {
     const fleetValueByQuarter = {};
 
     const divCols = [
-      Number(row.dividend_q1) || 0,
-      Number(row.dividend_q2) || 0,
-      Number(row.dividend_q3) || 0,
-      Number(row.dividend_q4) || 0,
+      parseDecimal(row.dividend_q1, 0),
+      parseDecimal(row.dividend_q2, 0),
+      parseDecimal(row.dividend_q3, 0),
+      parseDecimal(row.dividend_q4, 0),
     ];
     const capexCols = [
-      Number(row.capex_q1) || 0,
-      Number(row.capex_q2) || 0,
-      Number(row.capex_q3) || 0,
-      Number(row.capex_q4) || 0,
+      parseDecimal(row.capex_q1, 0),
+      parseDecimal(row.capex_q2, 0),
+      parseDecimal(row.capex_q3, 0),
+      parseDecimal(row.capex_q4, 0),
     ];
     const debtCols = [
-      Number(row.debt_repaid_q1) || 0,
-      Number(row.debt_repaid_q2) || 0,
-      Number(row.debt_repaid_q3) || 0,
-      Number(row.debt_repaid_q4) || 0,
+      parseDecimal(row.debt_repaid_q1, 0),
+      parseDecimal(row.debt_repaid_q2, 0),
+      parseDecimal(row.debt_repaid_q3, 0),
+      parseDecimal(row.debt_repaid_q4, 0),
     ];
 
-    const fallbackFleetValue = Number(row.fleet_value) || 0;
+    const fallbackFleetValue = parseDecimal(row.fleet_value, 0);
     const fleetValueCols = [
-      row.fleet_value_q1 !== null && row.fleet_value_q1 !== undefined && Number(row.fleet_value_q1) > 0
-        ? Number(row.fleet_value_q1)
+      parseDecimal(row.fleet_value_q1, 0) > 0
+        ? parseDecimal(row.fleet_value_q1, 0)
         : fallbackFleetValue,
-      row.fleet_value_q2 !== null && row.fleet_value_q2 !== undefined && Number(row.fleet_value_q2) > 0
-        ? Number(row.fleet_value_q2)
+      parseDecimal(row.fleet_value_q2, 0) > 0
+        ? parseDecimal(row.fleet_value_q2, 0)
         : fallbackFleetValue,
-      row.fleet_value_q3 !== null && row.fleet_value_q3 !== undefined && Number(row.fleet_value_q3) > 0
-        ? Number(row.fleet_value_q3)
+      parseDecimal(row.fleet_value_q3, 0) > 0
+        ? parseDecimal(row.fleet_value_q3, 0)
         : fallbackFleetValue,
-      row.fleet_value_q4 !== null && row.fleet_value_q4 !== undefined && Number(row.fleet_value_q4) > 0
-        ? Number(row.fleet_value_q4)
+      parseDecimal(row.fleet_value_q4, 0) > 0
+        ? parseDecimal(row.fleet_value_q4, 0)
         : fallbackFleetValue,
     ];
 
@@ -156,17 +166,10 @@ export async function GET(request, { params }) {
       fleetValueByQuarter[qName] = fleetValueCols[idx] ?? fallbackFleetValue;
     });
 
-    const payoutRatioRaw = row.dividend_payout_ratio;
-    const finalPayoutRatio =
-      payoutRatioRaw !== null && payoutRatioRaw !== undefined && !isNaN(Number(payoutRatioRaw))
-        ? Number(payoutRatioRaw)
-        : 0.5;
+    const finalPayoutRatio = parseDecimal(row.dividend_payout_ratio, 0.5);
 
-    const fleetAdjRaw = row.fleet_adj_coefficient;
-    const finalFleetAdj =
-      fleetAdjRaw !== null && fleetAdjRaw !== undefined && !isNaN(Number(fleetAdjRaw))
-        ? Number(fleetAdjRaw)
-        : 0.995;
+    const parsedCoeff = parseDecimal(row.fleet_adj_coefficient, 1);
+    const finalFleetAdj = parsedCoeff > 0 ? parsedCoeff : 1;
 
     const showNavFlag =
       row.show_nav !== null && row.show_nav !== undefined && Number(row.show_nav) === 0
@@ -183,14 +186,14 @@ export async function GET(request, { params }) {
       segment: row.segment || "Shipping",
       showNav: showNavFlag,
       show_nav: showNavFlag,
-      sharePrice: Number(row.share_price) || 0,
-      dilutedShares: Number(row.diluted_shares) || 0,
-      otherRevenues: Number(row.other_revenues) || 0,
-      generalExpensesQ: Number(row.general_expenses_q) || 0,
-      daQ: Number(row.da_q) || 0,
-      interestQ: Number(row.interest_q) || 0,
-      taxesQ: Number(row.taxes_q) || 0,
-      dividendQ0: Number(row.dividend_q0) || 0,
+      sharePrice: parseDecimal(row.share_price, 0),
+      dilutedShares: parseDecimal(row.diluted_shares, 0),
+      otherRevenues: parseDecimal(row.other_revenues, 0),
+      generalExpensesQ: parseDecimal(row.general_expenses_q, 0),
+      daQ: parseDecimal(row.da_q, 0),
+      interestQ: parseDecimal(row.interest_q, 0),
+      taxesQ: parseDecimal(row.taxes_q, 0),
+      dividendQ0: parseDecimal(row.dividend_q0, 0),
       dividendPolicy: row.dividend_policy || "fixed",
       dividendPayoutRatio: finalPayoutRatio,
       fixedDividendsByQuarter,
@@ -199,10 +202,11 @@ export async function GET(request, { params }) {
       fleetValue: fallbackFleetValue,
       fleetValueByQuarter,
       fleetAdjCoefficient: finalFleetAdj,
-      totalDebt: Number(row.total_debt) || 0,
-      cashAndEquivalents: Number(row.cash_and_equivalents) || 0,
-      workingCapital: Number(row.working_capital) || 0,
-      scrubbersValue: Number(row.scrubbers_value) || 0,
+      fleet_adj_coefficient: finalFleetAdj,
+      totalDebt: parseDecimal(row.total_debt, 0),
+      cashAndEquivalents: parseDecimal(row.cash_and_equivalents, 0),
+      workingCapital: parseDecimal(row.working_capital, 0),
+      scrubbersValue: parseDecimal(row.scrubbers_value, 0),
       quarters: activeQuarters,
       vesselTypes: Array.from(vesselMap.values()),
     };
