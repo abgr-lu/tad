@@ -22,8 +22,10 @@ const EXCLUDED_FROM_MARKETSTACK = new Set([
 
 const FX_CURRENCIES = ["EUR", "NOK", "DKK", "GBP", "CAD", "SEK", "AUD"];
 
+// Número de tickers intradía por ejecución (~8-10s en Marketstack IEXG)
+const INTRADAY_BATCH_SIZE = 12;
+
 function extractValidPrice(item) {
-  // En IEXG/Marketstack intraday, "last" suele venir null y el precio viene en "close"
   const candidates = [item?.last, item?.close, item?.open];
   for (const val of candidates) {
     const num = Number(val);
@@ -36,7 +38,7 @@ function extractValidPrice(item) {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function fetchWithTimeout(url, timeoutMs = 20000) {
+async function fetchWithTimeout(url, timeoutMs = 18000) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -65,6 +67,7 @@ export async function GET(request) {
     const querySecret = searchParams.get("secret");
     const forceFx = searchParams.get("forceFx") === "1";
     const skipFx = searchParams.get("skipFx") === "1";
+    const modeParam = searchParams.get("mode") || "intraday"; // "intraday" o "eod_all"
     const cronSecret = process.env.CRON_SECRET;
 
     if (
@@ -141,63 +144,52 @@ export async function GET(request) {
     }
 
     // =========================================================================
-    // BLOQUE B: RECOLECCIÓN DE TICKERS DESDE SHIPPING (Y MINING SI EXISTE)
+    // BLOQUE B: SELECCIÓN ROTATIVA DE LOS TICKERS MÁS ANTIGUOS
     // =========================================================================
     const shippingRes = await query(
-      `SELECT ticker, currency FROM shipping_company_financials ORDER BY ticker ASC`
+      `SELECT ticker, currency, price_updated_at
+       FROM shipping_company_financials
+       ORDER BY price_updated_at ASC NULLS FIRST, ticker ASC`
     );
     const shippingRows = shippingRes.rows || [];
-
-    let miningRows = [];
-    try {
-      const miningRes = await query(
-        `SELECT ticker, currency FROM mining_company_financials ORDER BY ticker ASC`
-      );
-      miningRows = miningRes.rows || [];
-    } catch {
-      miningRows = [];
-    }
     mark("tickers_loaded");
 
     const symbolTargets = new Map();
-    const registerTicker = (rawTicker, rawCurrency, targetTable) => {
-      const dbTicker = String(rawTicker || "").trim().toUpperCase();
+    for (const r of shippingRows) {
+      const dbTicker = String(r.ticker || "").trim().toUpperCase();
       if (!dbTicker || dbTicker.includes(".") || EXCLUDED_FROM_MARKETSTACK.has(dbTicker)) {
-        return;
+        continue;
       }
       const msSymbol = (TICKER_TO_MARKETSTACK[dbTicker] || dbTicker).toUpperCase();
-      const currency = String(rawCurrency || "USD").trim().toUpperCase();
+      const currency = String(r.currency || "USD").trim().toUpperCase();
       if (!symbolTargets.has(msSymbol)) {
         symbolTargets.set(msSymbol, []);
       }
       symbolTargets.get(msSymbol).push({
         dbTicker,
         currency,
-        targetTable,
+        targetTable: "shipping_company_financials",
       });
-    };
+    }
 
-    shippingRows.forEach((r) =>
-      registerTicker(r.ticker, r.currency, "shipping_company_financials")
-    );
-    miningRows.forEach((r) =>
-      registerTicker(r.ticker, r.currency, "mining_company_financials")
-    );
+    const allEligibleSymbols = Array.from(symbolTargets.keys());
+    const targetSymbols =
+      modeParam === "eod_all"
+        ? allEligibleSymbols
+        : allEligibleSymbols.slice(0, INTRADAY_BATCH_SIZE);
 
-    const allSymbols = Array.from(symbolTargets.keys());
     const latestBySymbol = new Map();
     const batchErrors = [];
 
     // =========================================================================
-    // BLOQUE C1: 1 ÚNICA LLAMADA INTRADAY (SIN INTERVAL FORZADO, TIMEOUT 20s)
-    // Marketstack tarda ~8-10s en devolver intraday/latest para 39 símbolos
+    // BLOQUE C1: INTRADAY PARA EL LOTE ROTATIVO DE 12 TICKERS (~8-10s)
     // =========================================================================
-    if (allSymbols.length > 0) {
-      const symbolsParam = encodeURIComponent(allSymbols.join(","));
-      const intradayUrl = `https://api.marketstack.com/v1/intraday/latest?access_key=${apiKey}&symbols=${symbolsParam}&limit=100`;
+    if (targetSymbols.length > 0 && modeParam !== "eod_all") {
+      const symbolsParam = encodeURIComponent(targetSymbols.join(","));
+      const intradayUrl = `https://api.marketstack.com/v1/intraday/latest?access_key=${apiKey}&symbols=${symbolsParam}&limit=40`;
 
       try {
-        const intradayRes = await fetchWithTimeout(intradayUrl, 20000);
+        const intradayRes = await fetchWithTimeout(intradayUrl, 18000);
         mark("intraday_fetched");
         if (intradayRes.ok) {
           const msJson = await intradayRes.json();
@@ -232,57 +224,55 @@ export async function GET(request) {
           error: err.message,
         });
       }
+    }
 
-      // =======================================================================
-      // BLOQUE C2: RESPALDO EOD SOLO SI FALTÓ ALGÚN SÍMBOLO EN INTRADAY
-      // =======================================================================
-      const missingAfterIntraday = allSymbols.filter((s) => !latestBySymbol.has(s));
-      if (missingAfterIntraday.length > 0) {
-        await sleep(1100);
-        const missingParam = encodeURIComponent(missingAfterIntraday.join(","));
-        const eodUrl = `https://api.marketstack.com/v1/eod/latest?access_key=${apiKey}&symbols=${missingParam}&limit=100`;
+    // =========================================================================
+    // BLOQUE C2: RESPALDO EOD PARA LOS QUE NO TRAJERON DATO INTRADAY
+    // =========================================================================
+    const missingForEod = targetSymbols.filter((s) => !latestBySymbol.has(s));
+    if (missingForEod.length > 0) {
+      if (modeParam !== "eod_all") await sleep(1100);
+      const missingParam = encodeURIComponent(missingForEod.join(","));
+      const eodUrl = `https://api.marketstack.com/v1/eod/latest?access_key=${apiKey}&symbols=${missingParam}&limit=100`;
 
-        try {
-          const eodRes = await fetchWithTimeout(eodUrl, 8000);
-          mark("eod_fallback_fetched");
-          if (eodRes.ok) {
-            const eodJson = await eodRes.json();
-            const eodList = Array.isArray(eodJson?.data) ? eodJson.data : [];
-            for (const item of eodList) {
-              const sym = String(item?.symbol || "").trim().toUpperCase();
-              const price = extractValidPrice(item);
-              if (!sym || price === null || latestBySymbol.has(sym)) continue;
-              latestBySymbol.set(sym, {
-                price,
-                date: item?.date || null,
-                time: item?.date ? new Date(item.date).getTime() : 0,
-                source: "eod",
-              });
-            }
-          } else {
-            const errTxt = await eodRes.text().catch(() => "");
-            batchErrors.push({
-              endpoint: "eod/latest",
-              status: eodRes.status,
-              details: errTxt.slice(0, 200),
+      try {
+        const eodRes = await fetchWithTimeout(eodUrl, 8000);
+        mark("eod_fallback_fetched");
+        if (eodRes.ok) {
+          const eodJson = await eodRes.json();
+          const eodList = Array.isArray(eodJson?.data) ? eodJson.data : [];
+          for (const item of eodList) {
+            const sym = String(item?.symbol || "").trim().toUpperCase();
+            const price = extractValidPrice(item);
+            if (!sym || price === null || latestBySymbol.has(sym)) continue;
+            latestBySymbol.set(sym, {
+              price,
+              date: item?.date || null,
+              time: item?.date ? new Date(item.date).getTime() : 0,
+              source: "eod",
             });
           }
-        } catch (err) {
+        } else {
+          const errTxt = await eodRes.text().catch(() => "");
           batchErrors.push({
             endpoint: "eod/latest",
-            error: err.message,
+            status: eodRes.status,
+            details: errTxt.slice(0, 200),
           });
         }
+      } catch (err) {
+        batchErrors.push({
+          endpoint: "eod/latest",
+          error: err.message,
+        });
       }
     }
 
     const updatedShipping = [];
-    const updatedMining = [];
     const missingFromMarketstack = [];
     const shippingBulk = [];
-    const miningBulk = [];
 
-    for (const sym of allSymbols) {
+    for (const sym of targetSymbols) {
       const entry = latestBySymbol.get(sym);
       if (!entry) {
         missingFromMarketstack.push(sym);
@@ -298,13 +288,8 @@ export async function GET(request) {
           source: entry.source,
           date: entry.date,
         };
-        if (target.targetTable === "shipping_company_financials") {
-          shippingBulk.push(record);
-          updatedShipping.push(record);
-        } else if (target.targetTable === "mining_company_financials") {
-          miningBulk.push(record);
-          updatedMining.push(record);
-        }
+        shippingBulk.push(record);
+        updatedShipping.push(record);
       }
     }
 
@@ -324,27 +309,11 @@ export async function GET(request) {
         ]
       );
     }
-
-    if (miningBulk.length > 0) {
-      await query(
-        `UPDATE mining_company_financials AS t
-         SET share_price = v.price
-         FROM (
-           SELECT UNNEST($1::text[]) AS ticker,
-                  UNNEST($2::numeric[]) AS price
-         ) AS v
-         WHERE UPPER(t.ticker) = v.ticker`,
-        [
-          miningBulk.map((r) => r.ticker),
-          miningBulk.map((r) => r.price),
-        ]
-      );
-    }
     mark("db_updated");
 
     return NextResponse.json({
       ok: true,
-      mode: "intraday_iexg_20s",
+      mode: modeParam === "eod_all" ? "eod_all_39" : `intraday_rotating_${INTRADAY_BATCH_SIZE}`,
       durationMs: Date.now() - startedAt,
       timestamp: new Date().toISOString(),
       trace,
@@ -353,8 +322,6 @@ export async function GET(request) {
       fxUpdated,
       shippingUpdatedCount: updatedShipping.length,
       updatedShipping,
-      miningUpdatedCount: updatedMining.length,
-      updatedMining,
       missingFromMarketstack,
       excludedManual: Array.from(EXCLUDED_FROM_MARKETSTACK),
       batchErrors: batchErrors.length > 0 ? batchErrors : undefined,
