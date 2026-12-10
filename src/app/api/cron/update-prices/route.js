@@ -40,7 +40,7 @@ function extractValidPrice(item) {
   return null;
 }
 
-async function fetchWithTimeout(url, timeoutMs = 12000) {
+async function fetchWithTimeout(url, timeoutMs = 15000) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -197,88 +197,103 @@ export async function GET(request) {
     const miningBulk = [];
 
     // =========================================================================
-    // BLOQUE C: CONSULTA PARALELA (INTRADAY + EOD FALLBACK)
+    // BLOQUE C: TODOS LOS LOTES EN PARALELO (INTRADAY NATIVO + EOD FALLBACK)
     // =========================================================================
-    for (let i = 0; i < batches.length; i++) {
-      const batch = batches[i];
-      const symbolsParam = encodeURIComponent(batch.join(","));
-      const intradayUrl = `https://api.marketstack.com/v1/intraday/latest?access_key=${apiKey}&symbols=${symbolsParam}&interval=15min&limit=100`;
-      const eodUrl = `https://api.marketstack.com/v1/eod/latest?access_key=${apiKey}&symbols=${symbolsParam}&limit=50`;
+    const batchResults = await Promise.all(
+      batches.map(async (batch, i) => {
+        const symbolsParam = encodeURIComponent(batch.join(","));
+        const intradayUrl = `https://api.marketstack.com/v1/intraday/latest?access_key=${apiKey}&symbols=${symbolsParam}&limit=100`;
+        const eodUrl = `https://api.marketstack.com/v1/eod/latest?access_key=${apiKey}&symbols=${symbolsParam}&limit=50`;
 
-      const latestBySymbol = new Map();
+        const latestBySymbol = new Map();
+        const localErrors = [];
 
-      const [intradayOutcome, eodOutcome] = await Promise.allSettled([
-        fetchWithTimeout(intradayUrl, 12000),
-        fetchWithTimeout(eodUrl, 12000),
-      ]);
-      mark(`batch_${i}_fetched`);
+        const [intradayOutcome, eodOutcome] = await Promise.allSettled([
+          fetchWithTimeout(intradayUrl, 15000),
+          fetchWithTimeout(eodUrl, 15000),
+        ]);
+        mark(`batch_${i}_done`);
 
-      if (eodOutcome.status === "fulfilled" && eodOutcome.value.ok) {
-        const eodJson = await eodOutcome.value.json();
-        const eodList = Array.isArray(eodJson?.data) ? eodJson.data : [];
-        for (const item of eodList) {
-          const sym = String(item?.symbol || "").trim().toUpperCase();
-          const price = extractValidPrice(item);
-          if (!sym || price === null) continue;
-          latestBySymbol.set(sym, {
-            price,
-            date: item?.date || null,
-            time: item?.date ? new Date(item.date).getTime() : 0,
-            source: "eod",
-          });
-        }
-      } else if (eodOutcome.status === "rejected") {
-        batchErrors.push({
-          batch: i,
-          endpoint: "eod/latest",
-          error: eodOutcome.reason?.message,
-        });
-      } else if (eodOutcome.status === "fulfilled" && !eodOutcome.value.ok) {
-        batchErrors.push({
-          batch: i,
-          endpoint: "eod/latest",
-          status: eodOutcome.value.status,
-        });
-      }
-
-      if (intradayOutcome.status === "fulfilled" && intradayOutcome.value.ok) {
-        const msJson = await intradayOutcome.value.json();
-        const dataList = Array.isArray(msJson?.data) ? msJson.data : [];
-        const intradayLatest = new Map();
-
-        for (const item of dataList) {
-          const sym = String(item?.symbol || "").trim().toUpperCase();
-          const price = extractValidPrice(item);
-          if (!sym || price === null) continue;
-          const itemTime = item?.date ? new Date(item.date).getTime() : 0;
-          const prev = intradayLatest.get(sym);
-          if (!prev || itemTime >= prev.time) {
-            intradayLatest.set(sym, {
-              price,
-              date: item?.date || null,
-              time: itemTime,
-              source: "intraday",
+        if (eodOutcome.status === "fulfilled") {
+          if (eodOutcome.value.ok) {
+            const eodJson = await eodOutcome.value.json();
+            const eodList = Array.isArray(eodJson?.data) ? eodJson.data : [];
+            for (const item of eodList) {
+              const sym = String(item?.symbol || "").trim().toUpperCase();
+              const price = extractValidPrice(item);
+              if (!sym || price === null) continue;
+              latestBySymbol.set(sym, {
+                price,
+                date: item?.date || null,
+                time: item?.date ? new Date(item.date).getTime() : 0,
+                source: "eod",
+              });
+            }
+          } else {
+            const errTxt = await eodOutcome.value.text().catch(() => "");
+            localErrors.push({
+              batch: i,
+              endpoint: "eod/latest",
+              status: eodOutcome.value.status,
+              details: errTxt.slice(0, 180),
             });
           }
+        } else {
+          localErrors.push({
+            batch: i,
+            endpoint: "eod/latest",
+            error: eodOutcome.reason?.message,
+          });
         }
 
-        for (const [sym, entry] of intradayLatest.entries()) {
-          latestBySymbol.set(sym, entry);
-        }
-      } else if (intradayOutcome.status === "rejected") {
-        batchErrors.push({
-          batch: i,
-          endpoint: "intraday/latest",
-          error: intradayOutcome.reason?.message,
-        });
-      } else if (intradayOutcome.status === "fulfilled" && !intradayOutcome.value.ok) {
-        batchErrors.push({
-          batch: i,
-          endpoint: "intraday/latest",
-          status: intradayOutcome.value.status,
-        });
-      }
+        if (intradayOutcome.status === "fulfilled") {
+          if (intradayOutcome.value.ok) {
+            const msJson = await intradayOutcome.value.json();
+            const dataList = Array.isArray(msJson?.data) ? msJson.data : [];
+            const intradayLatest = new Map();
 
+            for (const item of dataList) {
+              const sym = String(item?.symbol || "").trim().toUpperCase();
+              const price = extractValidPrice(item);
+              if (!sym || price === null) continue;
+              const itemTime = item?.date ? new Date(item.date).getTime() : 0;
+              const prev = intradayLatest.get(sym);
+              if (!prev || itemTime >= prev.time) {
+                intradayLatest.set(sym, {
+                  price,
+                  date: item?.date || null,
+                  time: itemTime,
+                  source: "intraday",
+                });
+              }
+            }
+
+            for (const [sym, entry] of intradayLatest.entries()) {
+              latestBySymbol.set(sym, entry);
+            }
+          } else {
+            const errTxt = await intradayOutcome.value.text().catch(() => "");
+            localErrors.push({
+              batch: i,
+              endpoint: "intraday/latest",
+              status: intradayOutcome.value.status,
+              details: errTxt.slice(0, 180),
+            });
+          }
+        } else {
+          localErrors.push({
+            batch: i,
+            endpoint: "intraday/latest",
+            error: intradayOutcome.reason?.message,
+          });
+        }
+
+        return { batch, latestBySymbol, localErrors };
+      })
+    );
+
+    for (const { batch, latestBySymbol, localErrors } of batchResults) {
+      batchErrors.push(...localErrors);
       for (const sym of batch) {
         const entry = latestBySymbol.get(sym);
         if (!entry) {
@@ -346,7 +361,7 @@ export async function GET(request) {
 
     return NextResponse.json({
       ok: true,
-      mode: "intraday_15min",
+      mode: "intraday_native",
       durationMs: Date.now() - startedAt,
       timestamp: new Date().toISOString(),
       trace,
