@@ -40,7 +40,7 @@ function extractValidPrice(item) {
   return null;
 }
 
-async function fetchWithTimeout(url, timeoutMs = 6000) {
+async function fetchWithTimeout(url, timeoutMs = 12000) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -113,7 +113,7 @@ export async function GET(request) {
         if (shouldUpdateFx) {
           const fxRes = await fetchWithTimeout(
             "https://open.er-api.com/v6/latest/USD",
-            5000
+            6000
           );
           mark("fx_fetched");
           if (fxRes.ok) {
@@ -187,7 +187,7 @@ export async function GET(request) {
     );
 
     const allSymbols = Array.from(symbolTargets.keys());
-    const batches = chunkArray(allSymbols, 50);
+    const batches = chunkArray(allSymbols, 20);
 
     const updatedShipping = [];
     const updatedMining = [];
@@ -202,14 +202,14 @@ export async function GET(request) {
     for (let i = 0; i < batches.length; i++) {
       const batch = batches[i];
       const symbolsParam = encodeURIComponent(batch.join(","));
-      const intradayUrl = `https://api.marketstack.com/v1/intraday/latest?access_key=${apiKey}&symbols=${symbolsParam}&interval=15min&limit=500`;
-      const eodUrl = `https://api.marketstack.com/v1/eod/latest?access_key=${apiKey}&symbols=${symbolsParam}&limit=100`;
+      const intradayUrl = `https://api.marketstack.com/v1/intraday/latest?access_key=${apiKey}&symbols=${symbolsParam}&interval=15min&limit=100`;
+      const eodUrl = `https://api.marketstack.com/v1/eod/latest?access_key=${apiKey}&symbols=${symbolsParam}&limit=50`;
 
       const latestBySymbol = new Map();
 
       const [intradayOutcome, eodOutcome] = await Promise.allSettled([
-        fetchWithTimeout(intradayUrl, 6000),
-        fetchWithTimeout(eodUrl, 6000),
+        fetchWithTimeout(intradayUrl, 12000),
+        fetchWithTimeout(eodUrl, 12000),
       ]);
       mark(`batch_${i}_fetched`);
 
@@ -228,9 +228,14 @@ export async function GET(request) {
           });
         }
       } else if (eodOutcome.status === "rejected") {
-        batchErrors.push({ endpoint: "eod/latest", error: eodOutcome.reason?.message });
+        batchErrors.push({
+          batch: i,
+          endpoint: "eod/latest",
+          error: eodOutcome.reason?.message,
+        });
       } else if (eodOutcome.status === "fulfilled" && !eodOutcome.value.ok) {
         batchErrors.push({
+          batch: i,
           endpoint: "eod/latest",
           status: eodOutcome.value.status,
         });
@@ -262,11 +267,13 @@ export async function GET(request) {
         }
       } else if (intradayOutcome.status === "rejected") {
         batchErrors.push({
+          batch: i,
           endpoint: "intraday/latest",
           error: intradayOutcome.reason?.message,
         });
       } else if (intradayOutcome.status === "fulfilled" && !intradayOutcome.value.ok) {
         batchErrors.push({
+          batch: i,
           endpoint: "intraday/latest",
           status: intradayOutcome.value.status,
         });
