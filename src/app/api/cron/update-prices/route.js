@@ -22,11 +22,8 @@ const EXCLUDED_FROM_MARKETSTACK = new Set([
 
 const FX_CURRENCIES = ["EUR", "NOK", "DKK", "GBP", "CAD", "SEK", "AUD"];
 
-// Número de tickers intradía por ejecución (~8-10s en Marketstack IEXG)
-const INTRADAY_BATCH_SIZE = 4;
-
 function extractValidPrice(item) {
-  const candidates = [item?.last, item?.close, item?.open];
+  const candidates = [item?.close, item?.last, item?.adj_close, item?.open];
   for (const val of candidates) {
     const num = Number(val);
     if (Number.isFinite(num) && num > 0) {
@@ -36,9 +33,7 @@ function extractValidPrice(item) {
   return null;
 }
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-async function fetchWithTimeout(url, timeoutMs = 18000) {
+async function fetchWithTimeout(url, timeoutMs = 10000) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -65,9 +60,7 @@ export async function GET(request) {
     const authHeader = request.headers.get("authorization");
     const { searchParams } = new URL(request.url);
     const querySecret = searchParams.get("secret");
-    const forceFx = searchParams.get("forceFx") === "1";
     const skipFx = searchParams.get("skipFx") === "1";
-    const modeParam = searchParams.get("mode") || "intraday"; // "intraday" o "eod_all"
     const cronSecret = process.env.CRON_SECRET;
 
     if (
@@ -87,55 +80,34 @@ export async function GET(request) {
     }
 
     // =========================================================================
-    // BLOQUE A: ACTUALIZACIÓN DE TIPOS DE CAMBIO (fx_rates, cada ~4 horas)
+    // BLOQUE A: ACTUALIZACIÓN DIARIA DE TIPOS DE CAMBIO (fx_rates)
     // =========================================================================
     const fxUpdated = [];
-    let fxSkippedRecent = false;
     if (!skipFx) {
       try {
-        let shouldUpdateFx = forceFx;
-        if (!shouldUpdateFx) {
-          const lastFxRes = await query(
-            `SELECT MAX(updated_at) AS last_updated FROM fx_rates`
-          );
-          const lastUpdated = lastFxRes.rows?.[0]?.last_updated;
-          if (!lastUpdated) {
-            shouldUpdateFx = true;
-          } else {
-            const hoursElapsed =
-              (Date.now() - new Date(lastUpdated).getTime()) / (1000 * 60 * 60);
-            shouldUpdateFx = hoursElapsed >= 4;
-          }
-        }
-        mark("fx_checked");
-
-        if (shouldUpdateFx) {
-          const fxRes = await fetchWithTimeout(
-            "https://open.er-api.com/v6/latest/USD",
-            5000
-          );
-          mark("fx_fetched");
-          if (fxRes.ok) {
-            const fxJson = await fxRes.json();
-            const rates = fxJson?.rates || {};
-            for (const code of FX_CURRENCIES) {
-              const rateVal = Number(rates[code]);
-              if (!isNaN(rateVal) && rateVal > 0) {
-                await query(
-                  `INSERT INTO fx_rates (currency_code, usd_to_currency, updated_at)
-                   VALUES ($1, $2, NOW())
-                   ON CONFLICT (currency_code) DO UPDATE SET
-                     usd_to_currency = EXCLUDED.usd_to_currency,
-                     updated_at = NOW()`,
-                  [code, rateVal]
-                );
-                fxUpdated.push({ currency: code, usd_to_currency: rateVal });
-              }
+        const fxRes = await fetchWithTimeout(
+          "https://open.er-api.com/v6/latest/USD",
+          5000
+        );
+        mark("fx_fetched");
+        if (fxRes.ok) {
+          const fxJson = await fxRes.json();
+          const rates = fxJson?.rates || {};
+          for (const code of FX_CURRENCIES) {
+            const rateVal = Number(rates[code]);
+            if (!isNaN(rateVal) && rateVal > 0) {
+              await query(
+                `INSERT INTO fx_rates (currency_code, usd_to_currency, updated_at)
+                 VALUES ($1, $2, NOW())
+                 ON CONFLICT (currency_code) DO UPDATE SET
+                   usd_to_currency = EXCLUDED.usd_to_currency,
+                   updated_at = NOW()`,
+                [code, rateVal]
+              );
+              fxUpdated.push({ currency: code, usd_to_currency: rateVal });
             }
-            mark("fx_saved");
           }
-        } else {
-          fxSkippedRecent = true;
+          mark("fx_saved");
         }
       } catch (fxErr) {
         mark(`fx_error:${fxErr.message}`);
@@ -144,12 +116,12 @@ export async function GET(request) {
     }
 
     // =========================================================================
-    // BLOQUE B: SELECCIÓN ROTATIVA DE LOS TICKERS MÁS ANTIGUOS
+    // BLOQUE B: CARGA DE TODOS LOS TICKERS ELEGIBLES
     // =========================================================================
     const shippingRes = await query(
-      `SELECT ticker, currency, price_updated_at
+      `SELECT ticker, currency
        FROM shipping_company_financials
-       ORDER BY price_updated_at ASC NULLS FIRST, ticker ASC`
+       ORDER BY ticker ASC`
     );
     const shippingRows = shippingRes.rows || [];
     mark("tickers_loaded");
@@ -168,33 +140,27 @@ export async function GET(request) {
       symbolTargets.get(msSymbol).push({
         dbTicker,
         currency,
-        targetTable: "shipping_company_financials",
       });
     }
 
-    const allEligibleSymbols = Array.from(symbolTargets.keys());
-    const targetSymbols =
-      modeParam === "eod_all"
-        ? allEligibleSymbols
-        : allEligibleSymbols.slice(0, INTRADAY_BATCH_SIZE);
-
+    const allSymbols = Array.from(symbolTargets.keys());
     const latestBySymbol = new Map();
     const batchErrors = [];
 
     // =========================================================================
-    // BLOQUE C1: INTRADAY PARA EL LOTE ROTATIVO DE 12 TICKERS (~8-10s)
+    // BLOQUE C: CONSULTA ÚNICA EOD/LATEST PARA TODOS LOS TICKERS (<1s)
     // =========================================================================
-    if (targetSymbols.length > 0 && modeParam !== "eod_all") {
-      const symbolsParam = encodeURIComponent(targetSymbols.join(","));
-      const intradayUrl = `https://api.marketstack.com/v1/intraday/latest?access_key=${apiKey}&symbols=${symbolsParam}&limit=40`;
+    if (allSymbols.length > 0) {
+      const symbolsParam = encodeURIComponent(allSymbols.join(","));
+      const eodUrl = `https://api.marketstack.com/v1/eod/latest?access_key=${apiKey}&symbols=${symbolsParam}&limit=100`;
 
       try {
-        const intradayRes = await fetchWithTimeout(intradayUrl, 22000);
-        mark("intraday_fetched");
-        if (intradayRes.ok) {
-          const msJson = await intradayRes.json();
-          const dataList = Array.isArray(msJson?.data) ? msJson.data : [];
-          for (const item of dataList) {
+        const eodRes = await fetchWithTimeout(eodUrl, 10000);
+        mark("eod_fetched");
+        if (eodRes.ok) {
+          const eodJson = await eodRes.json();
+          const eodList = Array.isArray(eodJson?.data) ? eodJson.data : [];
+          for (const item of eodList) {
             const sym = String(item?.symbol || "").trim().toUpperCase();
             const price = extractValidPrice(item);
             if (!sym || price === null) continue;
@@ -205,52 +171,9 @@ export async function GET(request) {
                 price,
                 date: item?.date || null,
                 time: itemTime,
-                source: "intraday",
+                source: "eod",
               });
             }
-          }
-        } else {
-          const errTxt = await intradayRes.text().catch(() => "");
-          batchErrors.push({
-            endpoint: "intraday/latest",
-            status: intradayRes.status,
-            details: errTxt.slice(0, 200),
-          });
-        }
-      } catch (err) {
-        mark("intraday_timeout_or_error");
-        batchErrors.push({
-          endpoint: "intraday/latest",
-          error: err.message,
-        });
-      }
-    }
-
-    // =========================================================================
-    // BLOQUE C2: RESPALDO EOD PARA LOS QUE NO TRAJERON DATO INTRADAY
-    // =========================================================================
-    const missingForEod = targetSymbols.filter((s) => !latestBySymbol.has(s));
-    if (missingForEod.length > 0) {
-      if (modeParam !== "eod_all") await sleep(1100);
-      const missingParam = encodeURIComponent(missingForEod.join(","));
-      const eodUrl = `https://api.marketstack.com/v1/eod/latest?access_key=${apiKey}&symbols=${missingParam}&limit=100`;
-
-      try {
-        const eodRes = await fetchWithTimeout(eodUrl, 8000);
-        mark("eod_fallback_fetched");
-        if (eodRes.ok) {
-          const eodJson = await eodRes.json();
-          const eodList = Array.isArray(eodJson?.data) ? eodJson.data : [];
-          for (const item of eodList) {
-            const sym = String(item?.symbol || "").trim().toUpperCase();
-            const price = extractValidPrice(item);
-            if (!sym || price === null || latestBySymbol.has(sym)) continue;
-            latestBySymbol.set(sym, {
-              price,
-              date: item?.date || null,
-              time: item?.date ? new Date(item.date).getTime() : 0,
-              source: "eod",
-            });
           }
         } else {
           const errTxt = await eodRes.text().catch(() => "");
@@ -272,7 +195,7 @@ export async function GET(request) {
     const missingFromMarketstack = [];
     const shippingBulk = [];
 
-    for (const sym of targetSymbols) {
+    for (const sym of allSymbols) {
       const entry = latestBySymbol.get(sym);
       if (!entry) {
         missingFromMarketstack.push(sym);
@@ -313,12 +236,11 @@ export async function GET(request) {
 
     return NextResponse.json({
       ok: true,
-      mode: modeParam === "eod_all" ? "eod_all_39" : `intraday_rotating_${INTRADAY_BATCH_SIZE}`,
+      mode: "eod_all_batch",
       durationMs: Date.now() - startedAt,
       timestamp: new Date().toISOString(),
       trace,
       fxUpdatedCount: fxUpdated.length,
-      fxSkippedRecent,
       fxUpdated,
       shippingUpdatedCount: updatedShipping.length,
       updatedShipping,
