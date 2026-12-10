@@ -23,7 +23,7 @@ const EXCLUDED_FROM_MARKETSTACK = new Set([
 const FX_CURRENCIES = ["EUR", "NOK", "DKK", "GBP", "CAD", "SEK", "AUD"];
 
 // Número de tickers intradía por ejecución (~8-10s en Marketstack IEXG)
-const INTRADAY_BATCH_SIZE = 12;
+const INTRADAY_BATCH_SIZE = 4;
 
 function extractValidPrice(item) {
   const candidates = [item?.last, item?.close, item?.open];
@@ -189,7 +189,7 @@ export async function GET(request) {
       const intradayUrl = `https://api.marketstack.com/v1/intraday/latest?access_key=${apiKey}&symbols=${symbolsParam}&limit=40`;
 
       try {
-        const intradayRes = await fetchWithTimeout(intradayUrl, 18000);
+        const intradayRes = await fetchWithTimeout(intradayUrl, 22000);
         mark("intraday_fetched");
         if (intradayRes.ok) {
           const msJson = await intradayRes.json();
