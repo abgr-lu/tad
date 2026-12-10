@@ -7,6 +7,7 @@ export const maxDuration = 30;
 
 const TICKER_TO_MARKETSTACK = {};
 
+// Tickers europeos o sin cobertura en Marketstack (se actualizan manualmente en Admin)
 const EXCLUDED_FROM_MARKETSTACK = new Set([
   "CAPT.OL",
   "COSH.OL",
@@ -21,6 +22,14 @@ const EXCLUDED_FROM_MARKETSTACK = new Set([
 
 const FX_CURRENCIES = ["EUR", "NOK", "DKK", "GBP", "CAD", "SEK", "AUD"];
 
+function chunkArray(arr, size) {
+  const chunks = [];
+  for (let i = 0; i < arr.length; i += size) {
+    chunks.push(arr.slice(i, i + size));
+  }
+  return chunks;
+}
+
 function extractValidPrice(item) {
   const candidates = [item?.last, item?.close, item?.open];
   for (const val of candidates) {
@@ -34,7 +43,7 @@ function extractValidPrice(item) {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function fetchWithTimeout(url, timeoutMs = 15000) {
+async function fetchWithTimeout(url, timeoutMs = 4000) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -107,7 +116,7 @@ export async function GET(request) {
         if (shouldUpdateFx) {
           const fxRes = await fetchWithTimeout(
             "https://open.er-api.com/v6/latest/USD",
-            6000
+            5000
           );
           mark("fx_fetched");
           if (fxRes.ok) {
@@ -160,7 +169,10 @@ export async function GET(request) {
     const symbolTargets = new Map();
     const registerTicker = (rawTicker, rawCurrency, targetTable) => {
       const dbTicker = String(rawTicker || "").trim().toUpperCase();
-      if (!dbTicker || EXCLUDED_FROM_MARKETSTACK.has(dbTicker)) return;
+      // Excluir europeos con sufijo (.OL, .MI, .CO, .L, .ST, etc.) o en la lista manual
+      if (!dbTicker || dbTicker.includes(".") || EXCLUDED_FROM_MARKETSTACK.has(dbTicker)) {
+        return;
+      }
       const msSymbol = (TICKER_TO_MARKETSTACK[dbTicker] || dbTicker).toUpperCase();
       const currency = String(rawCurrency || "USD").trim().toUpperCase();
       if (!symbolTargets.has(msSymbol)) {
@@ -185,15 +197,20 @@ export async function GET(request) {
     const batchErrors = [];
 
     // =========================================================================
-    // BLOQUE C1: 1 ÚNICA LLAMADA INTRADAY PARA TODOS LOS SÍMBOLOS
+    // BLOQUE C1: LOTES DE 10 SECUENCIALES (PAUSA 1.1s + TIMEOUT CORTO 3.5s)
+    // Si un bloque tarda >3.5s por algún ticker conflictivo, se salta sin bloquear
     // =========================================================================
-    if (allSymbols.length > 0) {
-      const symbolsParam = encodeURIComponent(allSymbols.join(","));
-      const intradayUrl = `https://api.marketstack.com/v1/intraday/latest?access_key=${apiKey}&symbols=${symbolsParam}&interval=15min&limit=100`;
+    const intradayBatches = chunkArray(allSymbols, 10);
+
+    for (let i = 0; i < intradayBatches.length; i++) {
+      if (i > 0) await sleep(1100);
+      const batch = intradayBatches[i];
+      const symbolsParam = encodeURIComponent(batch.join(","));
+      const intradayUrl = `https://api.marketstack.com/v1/intraday/latest?access_key=${apiKey}&symbols=${symbolsParam}&interval=15min&limit=30`;
 
       try {
-        const intradayRes = await fetchWithTimeout(intradayUrl, 15000);
-        mark("intraday_fetched");
+        const intradayRes = await fetchWithTimeout(intradayUrl, 3500);
+        mark(`intraday_batch_${i}_ok`);
         if (intradayRes.ok) {
           const msJson = await intradayRes.json();
           const dataList = Array.isArray(msJson?.data) ? msJson.data : [];
@@ -215,58 +232,64 @@ export async function GET(request) {
         } else {
           const errTxt = await intradayRes.text().catch(() => "");
           batchErrors.push({
+            batch: i,
+            symbols: batch,
             endpoint: "intraday/latest",
             status: intradayRes.status,
-            details: errTxt.slice(0, 220),
+            details: errTxt.slice(0, 180),
+          });
+        }
+      } catch (err) {
+        mark(`intraday_batch_${i}_skipped`);
+        batchErrors.push({
+          batch: i,
+          symbols: batch,
+          endpoint: "intraday/latest",
+          skipped: true,
+          reason: err.message,
+        });
+      }
+    }
+
+    // =========================================================================
+    // BLOQUE C2: RESPALDO EOD PARA TODOS LOS QUE HAYAN QUEDADO SIN INTRADAY
+    // =========================================================================
+    const missingAfterIntraday = allSymbols.filter((s) => !latestBySymbol.has(s));
+    if (missingAfterIntraday.length > 0) {
+      await sleep(1100);
+      const missingParam = encodeURIComponent(missingAfterIntraday.join(","));
+      const eodUrl = `https://api.marketstack.com/v1/eod/latest?access_key=${apiKey}&symbols=${missingParam}&limit=100`;
+
+      try {
+        const eodRes = await fetchWithTimeout(eodUrl, 10000);
+        mark("eod_fallback_fetched");
+        if (eodRes.ok) {
+          const eodJson = await eodRes.json();
+          const eodList = Array.isArray(eodJson?.data) ? eodJson.data : [];
+          for (const item of eodList) {
+            const sym = String(item?.symbol || "").trim().toUpperCase();
+            const price = extractValidPrice(item);
+            if (!sym || price === null || latestBySymbol.has(sym)) continue;
+            latestBySymbol.set(sym, {
+              price,
+              date: item?.date || null,
+              time: item?.date ? new Date(item.date).getTime() : 0,
+              source: "eod",
+            });
+          }
+        } else {
+          const errTxt = await eodRes.text().catch(() => "");
+          batchErrors.push({
+            endpoint: "eod/latest",
+            status: eodRes.status,
+            details: errTxt.slice(0, 180),
           });
         }
       } catch (err) {
         batchErrors.push({
-          endpoint: "intraday/latest",
+          endpoint: "eod/latest",
           error: err.message,
         });
-      }
-
-      // =======================================================================
-      // BLOQUE C2: RESPALDO EOD SOLO SI FALTÓ ALGÚN SÍMBOLO (1.2s DE PAUSA)
-      // =======================================================================
-      const missingAfterIntraday = allSymbols.filter((s) => !latestBySymbol.has(s));
-      if (missingAfterIntraday.length > 0) {
-        await sleep(1200);
-        const missingParam = encodeURIComponent(missingAfterIntraday.join(","));
-        const eodUrl = `https://api.marketstack.com/v1/eod/latest?access_key=${apiKey}&symbols=${missingParam}&limit=100`;
-
-        try {
-          const eodRes = await fetchWithTimeout(eodUrl, 12000);
-          mark("eod_fallback_fetched");
-          if (eodRes.ok) {
-            const eodJson = await eodRes.json();
-            const eodList = Array.isArray(eodJson?.data) ? eodJson.data : [];
-            for (const item of eodList) {
-              const sym = String(item?.symbol || "").trim().toUpperCase();
-              const price = extractValidPrice(item);
-              if (!sym || price === null || latestBySymbol.has(sym)) continue;
-              latestBySymbol.set(sym, {
-                price,
-                date: item?.date || null,
-                time: item?.date ? new Date(item.date).getTime() : 0,
-                source: "eod",
-              });
-            }
-          } else {
-            const errTxt = await eodRes.text().catch(() => "");
-            batchErrors.push({
-              endpoint: "eod/latest",
-              status: eodRes.status,
-              details: errTxt.slice(0, 220),
-            });
-          }
-        } catch (err) {
-          batchErrors.push({
-            endpoint: "eod/latest",
-            error: err.message,
-          });
-        }
       }
     }
 
@@ -284,15 +307,11 @@ export async function GET(request) {
       }
       const targets = symbolTargets.get(sym) || [];
       for (const target of targets) {
-        let finalPrice = entry.price;
-        if (sym.endsWith(".L") && target.currency === "GBP" && entry.price > 500) {
-          finalPrice = Number((entry.price / 100).toFixed(4));
-        }
         const record = {
           ticker: target.dbTicker,
           marketstackSymbol: sym,
           currency: target.currency,
-          price: finalPrice,
+          price: entry.price,
           source: entry.source,
           date: entry.date,
         };
@@ -342,7 +361,7 @@ export async function GET(request) {
 
     return NextResponse.json({
       ok: true,
-      mode: "intraday_single_batch",
+      mode: "intraday_resilient_batches",
       durationMs: Date.now() - startedAt,
       timestamp: new Date().toISOString(),
       trace,
