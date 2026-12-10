@@ -1,5 +1,6 @@
 // src/app/admin/page.jsx
 import Link from 'next/link';
+import PriceSyncStatus from '../components/admin/PriceSyncStatus';
 
 export default function AdminPage() {
   // 1. MÓDULOS DE GESTIÓN Y CARGA DE DATOS (BACKOFFICE)
@@ -64,7 +65,6 @@ export default function AdminPage() {
         <h2 className="text-xs font-black uppercase tracking-[0.2em] text-slate-400">
           Administración, Logs y Carga de Tablas (Base de Datos)
         </h2>
-
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {managementLinks.map((link) => (
             <Link 
@@ -106,7 +106,6 @@ export default function AdminPage() {
             Estos botones solo son visibles aquí en tu panel de Super Admin para que puedas entrar y probar las pantallas antes de publicarlas a los clientes.
           </p>
         </div>
-
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {previewLinks.map((item) => (
             <Link
@@ -134,6 +133,14 @@ export default function AdminPage() {
             </Link>
           ))}
         </div>
+      </section>
+
+      {/* BLOQUE 3: ESTADO EN VIVO DE ACTUALIZACIÓN DE PRECIOS */}
+      <section className="space-y-4 pt-4 border-t border-slate-800/80">
+        <h2 className="text-xs font-black uppercase tracking-[0.2em] text-emerald-400">
+          Estado de Cotizaciones Automáticas
+        </h2>
+        <PriceSyncStatus />
       </section>
 
     </div>
