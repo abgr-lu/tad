@@ -40,7 +40,7 @@ function extractValidPrice(item) {
   return null;
 }
 
-async function fetchWithTimeout(url, timeoutMs = 15000) {
+async function fetchWithTimeout(url, timeoutMs = 8000) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -187,7 +187,7 @@ export async function GET(request) {
     );
 
     const allSymbols = Array.from(symbolTargets.keys());
-    const batches = chunkArray(allSymbols, 20);
+    const batches = chunkArray(allSymbols, 5);
 
     const updatedShipping = [];
     const updatedMining = [];
@@ -197,22 +197,21 @@ export async function GET(request) {
     const miningBulk = [];
 
     // =========================================================================
-    // BLOQUE C: TODOS LOS LOTES EN PARALELO (INTRADAY NATIVO + EOD FALLBACK)
+    // BLOQUE C: MINI-LOTES DE 5 EN PARALELO (INTRADAY 15MIN + EOD FALLBACK)
     // =========================================================================
     const batchResults = await Promise.all(
       batches.map(async (batch, i) => {
         const symbolsParam = encodeURIComponent(batch.join(","));
-        const intradayUrl = `https://api.marketstack.com/v1/intraday/latest?access_key=${apiKey}&symbols=${symbolsParam}&limit=100`;
-        const eodUrl = `https://api.marketstack.com/v1/eod/latest?access_key=${apiKey}&symbols=${symbolsParam}&limit=50`;
+        const intradayUrl = `https://api.marketstack.com/v1/intraday/latest?access_key=${apiKey}&symbols=${symbolsParam}&interval=15min&limit=15`;
+        const eodUrl = `https://api.marketstack.com/v1/eod/latest?access_key=${apiKey}&symbols=${symbolsParam}&limit=10`;
 
         const latestBySymbol = new Map();
         const localErrors = [];
 
         const [intradayOutcome, eodOutcome] = await Promise.allSettled([
-          fetchWithTimeout(intradayUrl, 15000),
-          fetchWithTimeout(eodUrl, 15000),
+          fetchWithTimeout(intradayUrl, 8000),
+          fetchWithTimeout(eodUrl, 8000),
         ]);
-        mark(`batch_${i}_done`);
 
         if (eodOutcome.status === "fulfilled") {
           if (eodOutcome.value.ok) {
@@ -233,6 +232,7 @@ export async function GET(request) {
             const errTxt = await eodOutcome.value.text().catch(() => "");
             localErrors.push({
               batch: i,
+              symbols: batch,
               endpoint: "eod/latest",
               status: eodOutcome.value.status,
               details: errTxt.slice(0, 180),
@@ -241,6 +241,7 @@ export async function GET(request) {
         } else {
           localErrors.push({
             batch: i,
+            symbols: batch,
             endpoint: "eod/latest",
             error: eodOutcome.reason?.message,
           });
@@ -275,6 +276,7 @@ export async function GET(request) {
             const errTxt = await intradayOutcome.value.text().catch(() => "");
             localErrors.push({
               batch: i,
+              symbols: batch,
               endpoint: "intraday/latest",
               status: intradayOutcome.value.status,
               details: errTxt.slice(0, 180),
@@ -283,6 +285,7 @@ export async function GET(request) {
         } else {
           localErrors.push({
             batch: i,
+            symbols: batch,
             endpoint: "intraday/latest",
             error: intradayOutcome.reason?.message,
           });
@@ -291,6 +294,7 @@ export async function GET(request) {
         return { batch, latestBySymbol, localErrors };
       })
     );
+    mark("all_batches_done");
 
     for (const { batch, latestBySymbol, localErrors } of batchResults) {
       batchErrors.push(...localErrors);
@@ -361,7 +365,7 @@ export async function GET(request) {
 
     return NextResponse.json({
       ok: true,
-      mode: "intraday_native",
+      mode: "intraday_15min",
       durationMs: Date.now() - startedAt,
       timestamp: new Date().toISOString(),
       trace,
