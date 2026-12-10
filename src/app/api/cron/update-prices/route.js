@@ -3,11 +3,10 @@ import { NextResponse } from "next/server";
 import { query } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 30;
 
-// 1. Mapeo opcional entre el ticker guardado en PostgreSQL y el símbolo en Marketstack
 const TICKER_TO_MARKETSTACK = {};
 
-// 2. Tickers europeos sin cobertura en el plan actual de Marketstack
 const EXCLUDED_FROM_MARKETSTACK = new Set([
   "CAPT.OL",
   "COSH.OL",
@@ -20,7 +19,6 @@ const EXCLUDED_FROM_MARKETSTACK = new Set([
   "WAWI.OL",
 ]);
 
-// 3. Divisas soportadas para actualizar la tabla fx_rates (base USD)
 const FX_CURRENCIES = ["EUR", "NOK", "DKK", "GBP", "CAD", "SEK", "AUD"];
 
 function chunkArray(arr, size) {
@@ -42,12 +40,18 @@ function extractValidPrice(item) {
   return null;
 }
 
-// Fetch con límite de tiempo para evitar bloqueos si Marketstack tarda
-async function fetchWithTimeout(url, timeoutMs = 8000) {
+async function fetchWithTimeout(url, timeoutMs = 6000) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    return await fetch(url, { cache: "no-store", signal: controller.signal });
+    return await fetch(url, {
+      cache: "no-store",
+      signal: controller.signal,
+      headers: {
+        "User-Agent": "OuriosAnalyticsCron/1.0",
+        Accept: "application/json",
+      },
+    });
   } finally {
     clearTimeout(timer);
   }
@@ -55,12 +59,16 @@ async function fetchWithTimeout(url, timeoutMs = 8000) {
 
 export async function GET(request) {
   const startedAt = Date.now();
+  const trace = [];
+  const mark = (label) => trace.push({ step: label, ms: Date.now() - startedAt });
+
   try {
-    // Verificación de seguridad del Cron
+    mark("start");
     const authHeader = request.headers.get("authorization");
     const { searchParams } = new URL(request.url);
     const querySecret = searchParams.get("secret");
     const forceFx = searchParams.get("forceFx") === "1";
+    const skipFx = searchParams.get("skipFx") === "1";
     const cronSecret = process.env.CRON_SECRET;
 
     if (
@@ -84,50 +92,56 @@ export async function GET(request) {
     // =========================================================================
     const fxUpdated = [];
     let fxSkippedRecent = false;
-    try {
-      let shouldUpdateFx = forceFx;
-      if (!shouldUpdateFx) {
-        const lastFxRes = await query(
-          `SELECT MAX(updated_at) AS last_updated FROM fx_rates`
-        );
-        const lastUpdated = lastFxRes.rows?.[0]?.last_updated;
-        if (!lastUpdated) {
-          shouldUpdateFx = true;
-        } else {
-          const hoursElapsed =
-            (Date.now() - new Date(lastUpdated).getTime()) / (1000 * 60 * 60);
-          shouldUpdateFx = hoursElapsed >= 4;
-        }
-      }
-
-      if (shouldUpdateFx) {
-        const fxRes = await fetchWithTimeout(
-          "https://open.er-api.com/v6/latest/USD",
-          6000
-        );
-        if (fxRes.ok) {
-          const fxJson = await fxRes.json();
-          const rates = fxJson?.rates || {};
-          for (const code of FX_CURRENCIES) {
-            const rateVal = Number(rates[code]);
-            if (!isNaN(rateVal) && rateVal > 0) {
-              await query(
-                `INSERT INTO fx_rates (currency_code, usd_to_currency, updated_at)
-                 VALUES ($1, $2, NOW())
-                 ON CONFLICT (currency_code) DO UPDATE SET
-                   usd_to_currency = EXCLUDED.usd_to_currency,
-                   updated_at = NOW()`,
-                [code, rateVal]
-              );
-              fxUpdated.push({ currency: code, usd_to_currency: rateVal });
-            }
+    if (!skipFx) {
+      try {
+        let shouldUpdateFx = forceFx;
+        if (!shouldUpdateFx) {
+          const lastFxRes = await query(
+            `SELECT MAX(updated_at) AS last_updated FROM fx_rates`
+          );
+          const lastUpdated = lastFxRes.rows?.[0]?.last_updated;
+          if (!lastUpdated) {
+            shouldUpdateFx = true;
+          } else {
+            const hoursElapsed =
+              (Date.now() - new Date(lastUpdated).getTime()) / (1000 * 60 * 60);
+            shouldUpdateFx = hoursElapsed >= 4;
           }
         }
-      } else {
-        fxSkippedRecent = true;
+        mark("fx_checked");
+
+        if (shouldUpdateFx) {
+          const fxRes = await fetchWithTimeout(
+            "https://open.er-api.com/v6/latest/USD",
+            5000
+          );
+          mark("fx_fetched");
+          if (fxRes.ok) {
+            const fxJson = await fxRes.json();
+            const rates = fxJson?.rates || {};
+            for (const code of FX_CURRENCIES) {
+              const rateVal = Number(rates[code]);
+              if (!isNaN(rateVal) && rateVal > 0) {
+                await query(
+                  `INSERT INTO fx_rates (currency_code, usd_to_currency, updated_at)
+                   VALUES ($1, $2, NOW())
+                   ON CONFLICT (currency_code) DO UPDATE SET
+                     usd_to_currency = EXCLUDED.usd_to_currency,
+                     updated_at = NOW()`,
+                  [code, rateVal]
+                );
+                fxUpdated.push({ currency: code, usd_to_currency: rateVal });
+              }
+            }
+            mark("fx_saved");
+          }
+        } else {
+          fxSkippedRecent = true;
+        }
+      } catch (fxErr) {
+        mark(`fx_error:${fxErr.message}`);
+        console.warn("Aviso actualizando fx_rates:", fxErr.message);
       }
-    } catch (fxErr) {
-      console.warn("Aviso actualizando fx_rates:", fxErr.message);
     }
 
     // =========================================================================
@@ -147,6 +161,7 @@ export async function GET(request) {
     } catch {
       miningRows = [];
     }
+    mark("tickers_loaded");
 
     const symbolTargets = new Map();
     const registerTicker = (rawTicker, rawCurrency, targetTable) => {
@@ -178,27 +193,26 @@ export async function GET(request) {
     const updatedMining = [];
     const missingFromMarketstack = [];
     const batchErrors = [];
-
-    // =========================================================================
-    // BLOQUE C: CONSULTA PARALELA (INTRADAY + EOD FALLBACK) Y BULK UPDATE SQL
-    // =========================================================================
     const shippingBulk = [];
     const miningBulk = [];
 
-    for (const batch of batches) {
+    // =========================================================================
+    // BLOQUE C: CONSULTA PARALELA (INTRADAY + EOD FALLBACK)
+    // =========================================================================
+    for (let i = 0; i < batches.length; i++) {
+      const batch = batches[i];
       const symbolsParam = encodeURIComponent(batch.join(","));
       const intradayUrl = `https://api.marketstack.com/v1/intraday/latest?access_key=${apiKey}&symbols=${symbolsParam}&interval=15min&limit=500`;
       const eodUrl = `https://api.marketstack.com/v1/eod/latest?access_key=${apiKey}&symbols=${symbolsParam}&limit=100`;
 
       const latestBySymbol = new Map();
 
-      // Lanzar intraday y eod en paralelo para reducir la latencia a la mitad
       const [intradayOutcome, eodOutcome] = await Promise.allSettled([
-        fetchWithTimeout(intradayUrl, 8000),
-        fetchWithTimeout(eodUrl, 8000),
+        fetchWithTimeout(intradayUrl, 6000),
+        fetchWithTimeout(eodUrl, 6000),
       ]);
+      mark(`batch_${i}_fetched`);
 
-      // 1. Procesar EOD primero como base
       if (eodOutcome.status === "fulfilled" && eodOutcome.value.ok) {
         const eodJson = await eodOutcome.value.json();
         const eodList = Array.isArray(eodJson?.data) ? eodJson.data : [];
@@ -215,9 +229,13 @@ export async function GET(request) {
         }
       } else if (eodOutcome.status === "rejected") {
         batchErrors.push({ endpoint: "eod/latest", error: eodOutcome.reason?.message });
+      } else if (eodOutcome.status === "fulfilled" && !eodOutcome.value.ok) {
+        batchErrors.push({
+          endpoint: "eod/latest",
+          status: eodOutcome.value.status,
+        });
       }
 
-      // 2. Sobrescribir con Intraday si hay dato disponible más reciente
       if (intradayOutcome.status === "fulfilled" && intradayOutcome.value.ok) {
         const msJson = await intradayOutcome.value.json();
         const dataList = Array.isArray(msJson?.data) ? msJson.data : [];
@@ -246,6 +264,11 @@ export async function GET(request) {
         batchErrors.push({
           endpoint: "intraday/latest",
           error: intradayOutcome.reason?.message,
+        });
+      } else if (intradayOutcome.status === "fulfilled" && !intradayOutcome.value.ok) {
+        batchErrors.push({
+          endpoint: "intraday/latest",
+          status: intradayOutcome.value.status,
         });
       }
 
@@ -280,11 +303,11 @@ export async function GET(request) {
       }
     }
 
-    // Actualización masiva en 1 sola consulta SQL por tabla (en vez de 41 queries)
     if (shippingBulk.length > 0) {
       await query(
         `UPDATE shipping_company_financials AS t
-         SET share_price = v.price
+         SET share_price = v.price,
+             price_updated_at = NOW()
          FROM (
            SELECT UNNEST($1::text[]) AS ticker,
                   UNNEST($2::numeric[]) AS price
@@ -312,12 +335,14 @@ export async function GET(request) {
         ]
       );
     }
+    mark("db_updated");
 
     return NextResponse.json({
       ok: true,
       mode: "intraday_15min",
       durationMs: Date.now() - startedAt,
       timestamp: new Date().toISOString(),
+      trace,
       fxUpdatedCount: fxUpdated.length,
       fxSkippedRecent,
       fxUpdated,
@@ -332,7 +357,7 @@ export async function GET(request) {
   } catch (error) {
     console.error("Error crítico en GET /api/cron/update-prices:", error);
     return NextResponse.json(
-      { error: "Error actualizando precios", details: error.message },
+      { error: "Error actualizando precios", details: error.message, trace },
       { status: 500 }
     );
   }
