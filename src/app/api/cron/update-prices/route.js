@@ -7,9 +7,7 @@ export const dynamic = "force-dynamic";
 // 1. Mapeo opcional entre el ticker guardado en PostgreSQL y el símbolo en Marketstack
 const TICKER_TO_MARKETSTACK = {};
 
-// 2. Tickers europeos sin cobertura en el plan actual de Marketstack:
-//    Sus precios en moneda local (NOK, DKK, EUR) se actualizan desde /admin/shipping-models
-//    y se convierten automáticamente a USD mediante la tabla fx_rates
+// 2. Tickers europeos sin cobertura en el plan actual de Marketstack
 const EXCLUDED_FROM_MARKETSTACK = new Set([
   "CAPT.OL",
   "COSH.OL",
@@ -25,7 +23,6 @@ const EXCLUDED_FROM_MARKETSTACK = new Set([
 // 3. Divisas soportadas para actualizar la tabla fx_rates (base USD)
 const FX_CURRENCIES = ["EUR", "NOK", "DKK", "GBP", "CAD", "SEK", "AUD"];
 
-// Utilidad para dividir la lista de símbolos en lotes de tamaño fijo
 function chunkArray(arr, size) {
   const chunks = [];
   for (let i = 0; i < arr.length; i += size) {
@@ -34,7 +31,6 @@ function chunkArray(arr, size) {
   return chunks;
 }
 
-// Extrae el precio más reciente de un registro intraday o eod de Marketstack
 function extractValidPrice(item) {
   const candidates = [item?.last, item?.close, item?.open];
   for (const val of candidates) {
@@ -46,10 +42,21 @@ function extractValidPrice(item) {
   return null;
 }
 
+// Fetch con límite de tiempo para evitar bloqueos si Marketstack tarda
+async function fetchWithTimeout(url, timeoutMs = 8000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { cache: "no-store", signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function GET(request) {
   const startedAt = Date.now();
   try {
-    // Verificación de seguridad del Cron (Header Bearer o parámetro ?secret=)
+    // Verificación de seguridad del Cron
     const authHeader = request.headers.get("authorization");
     const { searchParams } = new URL(request.url);
     const querySecret = searchParams.get("secret");
@@ -94,9 +101,10 @@ export async function GET(request) {
       }
 
       if (shouldUpdateFx) {
-        const fxRes = await fetch("https://open.er-api.com/v6/latest/USD", {
-          cache: "no-store",
-        });
+        const fxRes = await fetchWithTimeout(
+          "https://open.er-api.com/v6/latest/USD",
+          6000
+        );
         if (fxRes.ok) {
           const fxJson = await fxRes.json();
           const rates = fxJson?.rates || {};
@@ -164,135 +172,145 @@ export async function GET(request) {
     );
 
     const allSymbols = Array.from(symbolTargets.keys());
-    const batches = chunkArray(allSymbols, 25);
+    const batches = chunkArray(allSymbols, 50);
 
     const updatedShipping = [];
     const updatedMining = [];
     const missingFromMarketstack = [];
     const batchErrors = [];
 
-    // Helper para guardar el precio actualizado en PostgreSQL
-    const applyPriceUpdate = async (sym, rawPrice, itemDate, sourceLabel) => {
-      const targets = symbolTargets.get(sym) || [];
-      for (const target of targets) {
-        let finalPrice = rawPrice;
-        if (sym.endsWith(".L") && target.currency === "GBP" && rawPrice > 500) {
-          finalPrice = Number((rawPrice / 100).toFixed(4));
-        }
-        if (target.targetTable === "shipping_company_financials") {
-          await query(
-            `UPDATE shipping_company_financials
-             SET share_price = $1
-             WHERE UPPER(ticker) = $2`,
-            [finalPrice, target.dbTicker]
-          );
-          updatedShipping.push({
-            ticker: target.dbTicker,
-            marketstackSymbol: sym,
-            currency: target.currency,
-            price: finalPrice,
-            source: sourceLabel,
-            date: itemDate || null,
-          });
-        } else if (target.targetTable === "mining_company_financials") {
-          await query(
-            `UPDATE mining_company_financials
-             SET share_price = $1
-             WHERE UPPER(ticker) = $2`,
-            [finalPrice, target.dbTicker]
-          );
-          updatedMining.push({
-            ticker: target.dbTicker,
-            marketstackSymbol: sym,
-            currency: target.currency,
-            price: finalPrice,
-            source: sourceLabel,
-            date: itemDate || null,
-          });
-        }
-      }
-    };
+    // =========================================================================
+    // BLOQUE C: CONSULTA PARALELA (INTRADAY + EOD FALLBACK) Y BULK UPDATE SQL
+    // =========================================================================
+    const shippingBulk = [];
+    const miningBulk = [];
 
-    // =========================================================================
-    // BLOQUE C: CONSULTA POR LOTES A MARKETSTACK (INTRADAY LATEST + FALLBACK EOD)
-    // =========================================================================
     for (const batch of batches) {
-      const intradayUrl = `https://api.marketstack.com/v1/intraday/latest?access_key=${apiKey}&symbols=${encodeURIComponent(
-        batch.join(",")
-      )}&interval=15min&limit=1000`;
+      const symbolsParam = encodeURIComponent(batch.join(","));
+      const intradayUrl = `https://api.marketstack.com/v1/intraday/latest?access_key=${apiKey}&symbols=${symbolsParam}&interval=15min&limit=500`;
+      const eodUrl = `https://api.marketstack.com/v1/eod/latest?access_key=${apiKey}&symbols=${symbolsParam}&limit=100`;
 
       const latestBySymbol = new Map();
 
-      try {
-        const msRes = await fetch(intradayUrl, { cache: "no-store" });
-        if (msRes.ok) {
-          const msJson = await msRes.json();
-          const dataList = Array.isArray(msJson?.data) ? msJson.data : [];
+      // Lanzar intraday y eod en paralelo para reducir la latencia a la mitad
+      const [intradayOutcome, eodOutcome] = await Promise.allSettled([
+        fetchWithTimeout(intradayUrl, 8000),
+        fetchWithTimeout(eodUrl, 8000),
+      ]);
 
-          for (const item of dataList) {
-            const sym = String(item?.symbol || "").trim().toUpperCase();
-            const price = extractValidPrice(item);
-            if (!sym || price === null) continue;
-
-            const itemTime = item?.date ? new Date(item.date).getTime() : 0;
-            const existing = latestBySymbol.get(sym);
-            if (!existing || itemTime >= existing.time) {
-              latestBySymbol.set(sym, {
-                price,
-                date: item?.date || null,
-                time: itemTime,
-                source: "intraday",
-              });
-            }
-          }
-        } else {
-          const errBody = await msRes.text();
-          batchErrors.push({
-            endpoint: "intraday/latest",
-            status: msRes.status,
-            details: errBody.slice(0, 200),
+      // 1. Procesar EOD primero como base
+      if (eodOutcome.status === "fulfilled" && eodOutcome.value.ok) {
+        const eodJson = await eodOutcome.value.json();
+        const eodList = Array.isArray(eodJson?.data) ? eodJson.data : [];
+        for (const item of eodList) {
+          const sym = String(item?.symbol || "").trim().toUpperCase();
+          const price = extractValidPrice(item);
+          if (!sym || price === null) continue;
+          latestBySymbol.set(sym, {
+            price,
+            date: item?.date || null,
+            time: item?.date ? new Date(item.date).getTime() : 0,
+            source: "eod",
           });
         }
-      } catch (netErr) {
-        batchErrors.push({ endpoint: "intraday/latest", batch, error: netErr.message });
+      } else if (eodOutcome.status === "rejected") {
+        batchErrors.push({ endpoint: "eod/latest", error: eodOutcome.reason?.message });
       }
 
-      // Si algún símbolo del lote no devolvió dato intradía, intenta respaldo con eod/latest
-      const missingInBatch = batch.filter((sym) => !latestBySymbol.has(sym));
-      if (missingInBatch.length > 0) {
-        try {
-          const eodUrl = `https://api.marketstack.com/v1/eod/latest?access_key=${apiKey}&symbols=${encodeURIComponent(
-            missingInBatch.join(",")
-          )}&limit=100`;
-          const eodRes = await fetch(eodUrl, { cache: "no-store" });
-          if (eodRes.ok) {
-            const eodJson = await eodRes.json();
-            const eodList = Array.isArray(eodJson?.data) ? eodJson.data : [];
-            for (const item of eodList) {
-              const sym = String(item?.symbol || "").trim().toUpperCase();
-              const price = extractValidPrice(item);
-              if (!sym || price === null || latestBySymbol.has(sym)) continue;
-              latestBySymbol.set(sym, {
-                price,
-                date: item?.date || null,
-                time: item?.date ? new Date(item.date).getTime() : 0,
-                source: "eod_fallback",
-              });
-            }
+      // 2. Sobrescribir con Intraday si hay dato disponible más reciente
+      if (intradayOutcome.status === "fulfilled" && intradayOutcome.value.ok) {
+        const msJson = await intradayOutcome.value.json();
+        const dataList = Array.isArray(msJson?.data) ? msJson.data : [];
+        const intradayLatest = new Map();
+
+        for (const item of dataList) {
+          const sym = String(item?.symbol || "").trim().toUpperCase();
+          const price = extractValidPrice(item);
+          if (!sym || price === null) continue;
+          const itemTime = item?.date ? new Date(item.date).getTime() : 0;
+          const prev = intradayLatest.get(sym);
+          if (!prev || itemTime >= prev.time) {
+            intradayLatest.set(sym, {
+              price,
+              date: item?.date || null,
+              time: itemTime,
+              source: "intraday",
+            });
           }
-        } catch (eodErr) {
-          batchErrors.push({ endpoint: "eod/latest", error: eodErr.message });
         }
+
+        for (const [sym, entry] of intradayLatest.entries()) {
+          latestBySymbol.set(sym, entry);
+        }
+      } else if (intradayOutcome.status === "rejected") {
+        batchErrors.push({
+          endpoint: "intraday/latest",
+          error: intradayOutcome.reason?.message,
+        });
       }
 
       for (const sym of batch) {
         const entry = latestBySymbol.get(sym);
-        if (entry) {
-          await applyPriceUpdate(sym, entry.price, entry.date, entry.source);
-        } else {
+        if (!entry) {
           missingFromMarketstack.push(sym);
+          continue;
+        }
+        const targets = symbolTargets.get(sym) || [];
+        for (const target of targets) {
+          let finalPrice = entry.price;
+          if (sym.endsWith(".L") && target.currency === "GBP" && entry.price > 500) {
+            finalPrice = Number((entry.price / 100).toFixed(4));
+          }
+          const record = {
+            ticker: target.dbTicker,
+            marketstackSymbol: sym,
+            currency: target.currency,
+            price: finalPrice,
+            source: entry.source,
+            date: entry.date,
+          };
+          if (target.targetTable === "shipping_company_financials") {
+            shippingBulk.push(record);
+            updatedShipping.push(record);
+          } else if (target.targetTable === "mining_company_financials") {
+            miningBulk.push(record);
+            updatedMining.push(record);
+          }
         }
       }
+    }
+
+    // Actualización masiva en 1 sola consulta SQL por tabla (en vez de 41 queries)
+    if (shippingBulk.length > 0) {
+      await query(
+        `UPDATE shipping_company_financials AS t
+         SET share_price = v.price
+         FROM (
+           SELECT UNNEST($1::text[]) AS ticker,
+                  UNNEST($2::numeric[]) AS price
+         ) AS v
+         WHERE UPPER(t.ticker) = v.ticker`,
+        [
+          shippingBulk.map((r) => r.ticker),
+          shippingBulk.map((r) => r.price),
+        ]
+      );
+    }
+
+    if (miningBulk.length > 0) {
+      await query(
+        `UPDATE mining_company_financials AS t
+         SET share_price = v.price
+         FROM (
+           SELECT UNNEST($1::text[]) AS ticker,
+                  UNNEST($2::numeric[]) AS price
+         ) AS v
+         WHERE UPPER(t.ticker) = v.ticker`,
+        [
+          miningBulk.map((r) => r.ticker),
+          miningBulk.map((r) => r.price),
+        ]
+      );
     }
 
     return NextResponse.json({
