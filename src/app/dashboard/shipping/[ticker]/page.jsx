@@ -74,7 +74,6 @@ function getSliderConfig(vessel, companySegment = "") {
 
   const normalizedType = String(vessel.type || "").toLowerCase();
   const normalizedSegment = String(companySegment || "").toLowerCase();
-
   const isOffshoreOrHighRate =
     normalizedSegment.includes("offshore") ||
     normalizedType.includes("vlcc") ||
@@ -127,23 +126,28 @@ const NAV_SENSITIVITY_SHOCKS = [
 export default function ShippingCompanyDetailPage() {
   const params = useParams();
   const tickerParam = params?.ticker ? String(params.ticker).toUpperCase() : "";
+
   const [company, setCompany] = useState(null);
   const [loadingDb, setLoadingDb] = useState(true);
   const [notFound, setNotFound] = useState(false);
+
   const [tceByQuarter, setTceByQuarter] = useState({});
   const [activeSimulatorQuarter, setActiveSimulatorQuarter] = useState("");
 
   useEffect(() => {
     if (!tickerParam) return;
     let isMounted = true;
+
     async function fetchShippingCompany() {
       setLoadingDb(true);
       setNotFound(false);
       setCompany(null);
+
       try {
         const res = await fetch(`/api/shipping/${tickerParam}`, {
           cache: "no-store",
         });
+
         if (res.ok) {
           const dbData = await res.json();
           if (isMounted && dbData && dbData.foundInDb) {
@@ -156,6 +160,7 @@ export default function ShippingCompanyDetailPage() {
             return;
           }
         }
+
         if (isMounted) {
           setNotFound(true);
           setLoadingDb(false);
@@ -168,6 +173,7 @@ export default function ShippingCompanyDetailPage() {
         }
       }
     }
+
     fetchShippingCompany();
     return () => {
       isMounted = false;
@@ -251,6 +257,7 @@ export default function ShippingCompanyDetailPage() {
     if (!company) {
       return { byQuarter: {}, ntm: null };
     }
+
     const byQuarter = {};
     let ntmRevenues = 0;
     let ntmGeneralExpenses = 0;
@@ -266,9 +273,11 @@ export default function ShippingCompanyDetailPage() {
     let ntmFcf = 0;
     let ntmDividendsDeclaredPerShareLocal = 0;
     let ntmDividendsPaidTotalUsd = 0;
+
     let rollingDebt = company.totalDebt;
     let rollingCash = company.cashAndEquivalents;
     let prevQuarterDividendPerShareUsd = company.dividendQ0 || 0;
+
     const dbPolicy = (company.dividendPolicy || "fixed").toLowerCase();
     const dbRatio = Number(company.dividendPayoutRatio) || 0;
     const otherRevenuesQ = Number(company.otherRevenues) || 0;
@@ -290,21 +299,26 @@ export default function ShippingCompanyDetailPage() {
 
     quarters.forEach((q, idx) => {
       let quarterRevenue = 0;
+
       (company.vesselTypes || []).forEach((v) => {
         const units = v.daysByQuarter?.[q] || 0;
         const defaultRate = v.defaultTceByQuarter?.[q] || 0;
         const userRate = tceByQuarter[q]?.[v.type] ?? defaultRate;
         quarterRevenue += units * userRate;
       });
+
       const totalQuarterRevenue = quarterRevenue + otherRevenuesQ;
       const ebitda = totalQuarterRevenue - company.generalExpensesQ;
       const ebit = ebitda - quarterlyDa;
       const netIncome = ebit - company.interestQ - company.taxesQ;
       const epsUsd = company.dilutedShares > 0 ? netIncome / company.dilutedShares : 0;
+
       const ocf = netIncome + quarterlyDa;
       const ocfPerShareUsd = company.dilutedShares > 0 ? ocf / company.dilutedShares : 0;
+
       const qCapex = Number(company.capexByQuarter?.[q]) || 0;
       const qDebtRepaid = Number(company.debtRepaidByQuarter?.[q]) || 0;
+
       const fcf = ocf - qCapex;
       const fcfPerShareUsd = company.dilutedShares > 0 ? fcf / company.dilutedShares : 0;
 
@@ -322,11 +336,14 @@ export default function ShippingCompanyDetailPage() {
       const declaredDividendPerShareLocal = declaredDividendPerShareUsd * fxRate;
       const paidDividendPerShareUsd = prevQuarterDividendPerShareUsd;
       const paidDividendTotalUsd = paidDividendPerShareUsd * company.dilutedShares;
+
       const endDebt = Math.max(0, rollingDebt - qDebtRepaid);
       rollingDebt = endDebt;
+
       const endCash =
         rollingCash + netIncome + quarterlyDa - qCapex - qDebtRepaid - paidDividendTotalUsd;
       rollingCash = endCash;
+
       prevQuarterDividendPerShareUsd = declaredDividendPerShareUsd;
 
       const rawFleetQ =
@@ -336,9 +353,6 @@ export default function ShippingCompanyDetailPage() {
           : company.fleetValue ?? 0;
       const baseFleetValueQ = Number(String(rawFleetQ).replace(",", ".")) || 0;
 
-      // Si el coeficiente !== 1: Q1 parte del valor de flota de Q1 sin alterar; en Q2..Q4 aplica
-      // de forma acumulativa el coeficiente, resta D&A trimestral y suma el CAPEX del trimestre.
-      // Si el coeficiente === 1: respeta literalmente los valores cargados en cada trimestre.
       let adjustedFleetValue;
       if (fleetAdjCoeff !== 1) {
         if (idx === 0) {
@@ -353,10 +367,10 @@ export default function ShippingCompanyDetailPage() {
 
       const netAssetsUsd =
         adjustedFleetValue - endDebt + endCash + workingCap + scrubbersVal;
-
       const navPerShareUsd =
         company.dilutedShares > 0 ? netAssetsUsd / company.dilutedShares : 0;
       const navPerShareLocal = navPerShareUsd * fxRate;
+
       const priceToNav =
         navPerShareLocal > 0 ? company.sharePrice / navPerShareLocal : null;
 
@@ -373,6 +387,7 @@ export default function ShippingCompanyDetailPage() {
           shockedNavPerShareLocal > 0
             ? company.sharePrice / shockedNavPerShareLocal
             : null;
+
         sensitivityByShock[key] = {
           fleetValue: shockedFleetValue,
           netAssets: shockedNetAssetsUsd,
@@ -429,7 +444,7 @@ export default function ShippingCompanyDetailPage() {
     const ntmOcfPerShareUsd = company.dilutedShares > 0 ? ntmOcf / company.dilutedShares : 0;
     const ntmFcfPerShareUsd = company.dilutedShares > 0 ? ntmFcf / company.dilutedShares : 0;
 
-    // Múltiplos NTM: si el resultado es negativo o <= 0, devuelve "Neg." en lugar de "N/A" o cifras negativas
+    // Múltiplos NTM
     const ntmAdjPer =
       ntmNetIncome > 0 && marketCapUsd > 0 ? marketCapUsd / ntmNetIncome : null;
     const ntmAdjPerNeg = ntmNetIncome < 0;
@@ -448,6 +463,7 @@ export default function ShippingCompanyDetailPage() {
       company.sharePrice > 0
         ? (ntmDividendsDeclaredPerShareLocal / company.sharePrice) * 100
         : 0;
+
     const lastQ = byQuarter[quarters[quarters.length - 1]] || {};
 
     return {
@@ -493,6 +509,7 @@ export default function ShippingCompanyDetailPage() {
     const millions = (val || 0) / 1e6;
     return `${millions < 0 ? "-" : ""}$${Math.abs(millions).toFixed(2)}M`;
   };
+
   const formatCurrency = (val) => `$${Math.round(val || 0).toLocaleString("en-US")}`;
 
   if (loadingDb) {
@@ -503,7 +520,7 @@ export default function ShippingCompanyDetailPage() {
             <span className="text-[10px] font-extrabold uppercase tracking-[0.2em] text-blue-300 block mb-1">
               Loading Valuation Model...
             </span>
-            <h1 className="text-xl sm:text-2xl font-black tracking-tight text-white uppercase italic">
+            <h1 translate="no" className="text-xl sm:text-2xl font-black tracking-tight text-white uppercase italic">
               {tickerParam}
             </h1>
           </div>
@@ -514,6 +531,7 @@ export default function ShippingCompanyDetailPage() {
             &larr; Back to Directory
           </Link>
         </div>
+
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
           {Array.from({ length: 6 }).map((_, idx) => (
             <div
@@ -525,10 +543,11 @@ export default function ShippingCompanyDetailPage() {
             </div>
           ))}
         </div>
+
         <div className="bg-[#0B192E] border border-blue-400/15 rounded-2xl p-12 text-center shadow-sm">
           <div className="inline-block w-7 h-7 border-2 border-amber-400 border-t-transparent rounded-full animate-spin mb-3" />
           <p className="text-xs font-bold uppercase tracking-wider text-slate-300">
-            Loading {tickerParam} financial model...
+            Loading <span translate="no">{tickerParam}</span> financial model...
           </p>
         </div>
       </div>
@@ -540,7 +559,7 @@ export default function ShippingCompanyDetailPage() {
       <div className="space-y-6 max-w-7xl mx-auto pb-12">
         <div className="bg-[#0B192E] border border-blue-400/20 rounded-2xl p-8 text-center shadow-lg space-y-4">
           <h1 className="text-xl font-black text-white uppercase">
-            No financial data found for {tickerParam}
+            No financial data found for <span translate="no">{tickerParam}</span>
           </h1>
           <p className="text-xs text-slate-400">
             This company does not have financial records loaded in the database yet.
@@ -549,7 +568,7 @@ export default function ShippingCompanyDetailPage() {
             href="/dashboard/shipping"
             className="inline-block px-5 py-2.5 rounded-xl bg-amber-400 text-slate-950 text-xs font-extrabold uppercase tracking-wider hover:bg-amber-300 transition-colors"
           >
-            &larr; Back to Shipping Directory
+            &larr; <span translate="no">Back to Shipping Directory</span>
           </Link>
         </div>
       </div>
@@ -614,40 +633,54 @@ export default function ShippingCompanyDetailPage() {
                 Interactive Valuation Model
               </span>
               {company.segment && (
-                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-blue-500/15 text-blue-200 border border-blue-400/30">
+                <span
+                  translate="no"
+                  className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-blue-500/15 text-blue-200 border border-blue-400/30"
+                >
                   {company.segment}
                 </span>
               )}
-              <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-amber-400/15 text-amber-300 border border-amber-400/30">
+              <span
+                translate="no"
+                className="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-amber-400/15 text-amber-300 border border-amber-400/30"
+              >
                 {stockCurrency}
               </span>
             </div>
-            <h1 className="text-xl sm:text-2xl md:text-3xl font-[900] tracking-tight text-white normal-case leading-tight">
+
+            {/* Nombre propio y ticker protegidos contra traducción */}
+            <h1
+              translate="no"
+              className="text-xl sm:text-2xl md:text-3xl font-[900] tracking-tight text-white normal-case leading-tight"
+            >
               {formatCompanyName(company.name)}{" "}
               <span className="text-amber-400 font-mono text-lg sm:text-2xl">
                 ({company.ticker})
               </span>
             </h1>
+
             {isNonUsd && (
               <div className="mt-2.5 inline-flex flex-wrap items-center gap-2 px-3 py-1 rounded-lg bg-amber-400/10 border border-amber-400/30 text-amber-200 text-[11px] font-semibold">
                 <span>
                   FX Rate Applied:{" "}
-                  <strong className="font-mono text-amber-300">
+                  <strong translate="no" className="font-mono text-amber-300">
                     1 USD = {fxRate.toFixed(4)} {stockCurrency}
                   </strong>
                 </span>
                 <span className="text-[10px] text-slate-300">
-                  (Financials in USD • Share metrics in {stockCurrency})
+                  (Financials in <span translate="no">USD</span> • Share metrics in{" "}
+                  <span translate="no">{stockCurrency}</span>)
                 </span>
               </div>
             )}
           </div>
+
           <Link
             href="/dashboard/shipping"
             className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-white/[0.05] hover:bg-amber-400 text-slate-200 hover:text-slate-950 border border-white/15 hover:border-amber-300 text-xs font-extrabold uppercase tracking-wider transition-all shrink-0 cursor-pointer"
           >
             <span>&larr;</span>
-            <span>Shipping Directory</span>
+            <span translate="no">Shipping Directory</span>
           </Link>
         </div>
       </div>
@@ -667,11 +700,13 @@ export default function ShippingCompanyDetailPage() {
           <>
             <KpiCard
               label={`${firstQuarterShort} NAV / Share`}
+              noTranslateLabel
               value={formatSharePrice(currentQMetrics.navPerShare, stockCurrency)}
               accent="blue"
             />
             <KpiCard
               label={`${firstQuarterShort} P / NAV`}
+              noTranslateLabel
               value={
                 currentQMetrics.priceToNav !== null
                   ? `${currentQMetrics.priceToNav.toFixed(2)}x`
@@ -683,6 +718,7 @@ export default function ShippingCompanyDetailPage() {
         )}
         <KpiCard
           label="NTM Adj. PER"
+          noTranslateLabel
           value={perDisplay}
           tooltip={perTooltip}
           isNegative={modelResults.ntm.ntmAdjPerNeg}
@@ -690,6 +726,7 @@ export default function ShippingCompanyDetailPage() {
         />
         <KpiCard
           label="NTM Adj. EV / EBITDA"
+          noTranslateLabel
           value={evEbitdaDisplay}
           tooltip={evEbitdaTooltip}
           isNegative={modelResults.ntm.ntmAdjEvEbitdaNeg}
@@ -697,6 +734,7 @@ export default function ShippingCompanyDetailPage() {
         />
         <KpiCard
           label="NTM Dividend Yield"
+          noTranslateLabel
           value={`${modelResults.ntm.ntmDividendYieldPct.toFixed(1)}%`}
           highlight
           isGold
@@ -711,19 +749,37 @@ export default function ShippingCompanyDetailPage() {
             <div className="flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-amber-400" />
               <span className="text-xs sm:text-sm font-black uppercase tracking-wider text-slate-900 dark:text-white">
-                {fleetRateMode === "cbm"
-                  ? "Dynamic Quarterly Freight Rate ($/CBM) & Volume Simulator"
-                  : fleetRateMode === "container"
-                  ? "Dynamic Quarterly Freight Rate ($/TEU) & TCE Simulator"
-                  : "Dynamic Quarterly TCE Rate Interactive Simulator"}
+                {fleetRateMode === "cbm" ? (
+                  <>
+                    Dynamic Quarterly Freight Rate (<span translate="no">$/CBM</span>) &amp; Volume Simulator
+                  </>
+                ) : fleetRateMode === "container" ? (
+                  <>
+                    Dynamic Quarterly Freight Rate (<span translate="no">$/TEU</span>) &amp;{" "}
+                    <span translate="no">TCE</span> Simulator
+                  </>
+                ) : (
+                  <>
+                    Dynamic Quarterly <span translate="no">TCE</span> Rate Interactive Simulator
+                  </>
+                )}
               </span>
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-300 mt-1">
-              {fleetRateMode === "cbm"
-                ? "Select a quarter below and adjust freight rates ($/CBM) for each vessel segment."
-                : fleetRateMode === "container"
-                ? "Select a quarter below and adjust freight rates ($/TEU) or daily TCE rates for each segment."
-                : "Select a quarter below and adjust daily TCE rates for each vessel segment."}
+              {fleetRateMode === "cbm" ? (
+                <>
+                  Select a quarter below and adjust freight rates (<span translate="no">$/CBM</span>) for each vessel segment.
+                </>
+              ) : fleetRateMode === "container" ? (
+                <>
+                  Select a quarter below and adjust freight rates (<span translate="no">$/TEU</span>) or daily{" "}
+                  <span translate="no">TCE</span> rates for each segment.
+                </>
+              ) : (
+                <>
+                  Select a quarter below and adjust daily <span translate="no">TCE</span> rates for each vessel segment.
+                </>
+              )}
             </p>
           </div>
           <button
@@ -735,7 +791,7 @@ export default function ShippingCompanyDetailPage() {
           </button>
         </div>
 
-        {/* SELECTOR DE TRIMESTRE */}
+        {/* SELECTOR DE TRIMESTRE (Q4 2026, Q1 2027... siempre compacto) */}
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 mr-1">
             Target Quarter:
@@ -746,6 +802,7 @@ export default function ShippingCompanyDetailPage() {
               <button
                 key={q}
                 type="button"
+                translate="no"
                 onClick={() => setActiveSimulatorQuarter(q)}
                 className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold font-mono transition-all cursor-pointer ${
                   isSelected
@@ -784,16 +841,26 @@ export default function ShippingCompanyDetailPage() {
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <span className="text-xs font-black text-slate-900 dark:text-white uppercase tracking-tight block truncate">
+                    <span
+                      translate="no"
+                      className="text-xs font-black text-slate-900 dark:text-white uppercase tracking-tight block truncate"
+                    >
                       {vessel.type}
                     </span>
                     <span className="block text-[10px] text-slate-500 dark:text-slate-400 font-semibold mt-0.5">
-                      {sliderCfg.isVolumeUnit
-                        ? `${activeSimulatorQuarter}: ${countInQ}v (${unitsInQ.toLocaleString("en-US")} ${sliderCfg.unitLabel}s)`
-                        : `${activeSimulatorQuarter}: ${countInQ} vessels (${unitsInQ.toLocaleString("en-US")} d)`}
+                      <span translate="no">{activeSimulatorQuarter}</span>:{" "}
+                      {sliderCfg.isVolumeUnit ? (
+                        <span translate="no">
+                          {countInQ}v ({unitsInQ.toLocaleString("en-US")} {sliderCfg.unitLabel}s)
+                        </span>
+                      ) : (
+                        <>
+                          {countInQ} vessels (<span translate="no">{unitsInQ.toLocaleString("en-US")} d</span>)
+                        </>
+                      )}
                     </span>
                   </div>
-                  <div className="flex items-center gap-1 shrink-0">
+                  <div translate="no" className="flex items-center gap-1 shrink-0">
                     <span className="text-xs font-mono font-bold text-amber-400">$</span>
                     <input
                       type="text"
@@ -809,6 +876,7 @@ export default function ShippingCompanyDetailPage() {
                     />
                   </div>
                 </div>
+
                 <input
                   type="range"
                   min={sliderCfg.minRate}
@@ -820,7 +888,11 @@ export default function ShippingCompanyDetailPage() {
                   }
                   className="w-full accent-amber-400 cursor-pointer"
                 />
-                <div className="flex items-center justify-between text-[10px] font-mono text-slate-400">
+
+                <div
+                  translate="no"
+                  className="flex items-center justify-between text-[10px] font-mono text-slate-400"
+                >
                   <span>{sliderCfg.minLabel}</span>
                   <span className="text-blue-500 dark:text-blue-300 font-bold">
                     Base: {formatCurrency(defaultRateForQ)}/{sliderCfg.unitLabel}
@@ -853,11 +925,18 @@ export default function ShippingCompanyDetailPage() {
                   OPERATING &amp; VALUATION BREAKDOWN
                 </th>
                 {quarters.map((q) => (
-                  <th key={q} className="w-[13%] py-3.5 px-2 text-right font-mono tabular-nums">
+                  <th
+                    key={q}
+                    translate="no"
+                    className="w-[13%] py-3.5 px-2 text-right font-mono tabular-nums"
+                  >
                     {q}
                   </th>
                 ))}
-                <th className="w-[13%] py-3.5 px-3 text-right font-mono tabular-nums bg-amber-400/15 text-amber-700 dark:text-amber-300 border-l border-amber-400/20">
+                <th
+                  translate="no"
+                  className="w-[13%] py-3.5 px-3 text-right font-mono tabular-nums bg-amber-400/15 text-amber-700 dark:text-amber-300 border-l border-amber-400/20"
+                >
                   NTM (12M)
                 </th>
               </tr>
@@ -869,9 +948,16 @@ export default function ShippingCompanyDetailPage() {
                   colSpan={2 + quarters.length}
                   className="py-2.5 px-3 sm:px-4 font-sans font-black text-[10px] uppercase tracking-[0.15em] text-blue-700 dark:text-blue-300"
                 >
-                  {showNav
-                    ? "DYNAMIC BALANCE SHEET, NAV & NTM MULTIPLES"
-                    : "DYNAMIC BALANCE SHEET & NTM MULTIPLES"}
+                  {showNav ? (
+                    <>
+                      DYNAMIC BALANCE SHEET, <span translate="no">NAV</span> &amp;{" "}
+                      <span translate="no">NTM</span> MULTIPLES
+                    </>
+                  ) : (
+                    <>
+                      DYNAMIC BALANCE SHEET &amp; <span translate="no">NTM</span> MULTIPLES
+                    </>
+                  )}
                 </td>
               </tr>
 
@@ -881,17 +967,24 @@ export default function ShippingCompanyDetailPage() {
                   <td className="py-2.5 px-3 sm:px-4 font-sans text-slate-600 dark:text-slate-300">
                     Adjusted Fleet Value
                     {fleetAdjCoeff !== 1 && (
-                      <span className="ml-1.5 text-[10px] font-mono font-bold text-amber-400">
+                      <span translate="no" className="ml-1.5 text-[10px] font-mono font-bold text-amber-400">
                         (×{fleetAdjCoeff} - D&amp;A + CAPEX)
                       </span>
                     )}
                   </td>
                   {quarters.map((q) => (
-                    <td key={q} className="py-2.5 px-2 text-right text-slate-600 dark:text-slate-300">
+                    <td
+                      key={q}
+                      translate="no"
+                      className="py-2.5 px-2 text-right text-slate-600 dark:text-slate-300 whitespace-nowrap"
+                    >
                       {formatMillions(modelResults.byQuarter[q]?.adjustedFleetValue)}
                     </td>
                   ))}
-                  <td className="py-2.5 px-3 text-right bg-amber-400/[0.04] border-l border-amber-400/10 text-slate-700 dark:text-slate-200">
+                  <td
+                    translate="no"
+                    className="py-2.5 px-3 text-right bg-amber-400/[0.04] border-l border-amber-400/10 text-slate-700 dark:text-slate-200 whitespace-nowrap"
+                  >
                     {formatMillions(modelResults.ntm.endFleetValue)}
                   </td>
                 </tr>
@@ -903,11 +996,18 @@ export default function ShippingCompanyDetailPage() {
                   (-) Total Debt (Rolling Balance)
                 </td>
                 {quarters.map((q) => (
-                  <td key={q} className="py-2.5 px-2 text-right text-slate-600 dark:text-slate-300">
+                  <td
+                    key={q}
+                    translate="no"
+                    className="py-2.5 px-2 text-right text-slate-600 dark:text-slate-300 whitespace-nowrap"
+                  >
                     {formatMillions(modelResults.byQuarter[q]?.endDebt)}
                   </td>
                 ))}
-                <td className="py-2.5 px-3 text-right bg-amber-400/[0.04] border-l border-amber-400/10 text-slate-700 dark:text-slate-200">
+                <td
+                  translate="no"
+                  className="py-2.5 px-3 text-right bg-amber-400/[0.04] border-l border-amber-400/10 text-slate-700 dark:text-slate-200 whitespace-nowrap"
+                >
                   {formatMillions(modelResults.ntm.endDebt)}
                 </td>
               </tr>
@@ -918,11 +1018,18 @@ export default function ShippingCompanyDetailPage() {
                   (+) Cash &amp; Equivalents (Rolling Balance)
                 </td>
                 {quarters.map((q) => (
-                  <td key={q} className="py-2.5 px-2 text-right text-slate-600 dark:text-slate-300">
+                  <td
+                    key={q}
+                    translate="no"
+                    className="py-2.5 px-2 text-right text-slate-600 dark:text-slate-300 whitespace-nowrap"
+                  >
                     {formatMillions(modelResults.byQuarter[q]?.endCash)}
                   </td>
                 ))}
-                <td className="py-2.5 px-3 text-right bg-amber-400/[0.04] border-l border-amber-400/10 text-slate-700 dark:text-slate-200">
+                <td
+                  translate="no"
+                  className="py-2.5 px-3 text-right bg-amber-400/[0.04] border-l border-amber-400/10 text-slate-700 dark:text-slate-200 whitespace-nowrap"
+                >
                   {formatMillions(modelResults.ntm.endCash)}
                 </td>
               </tr>
@@ -933,29 +1040,46 @@ export default function ShippingCompanyDetailPage() {
                   {/* Net Assets */}
                   <tr className="hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-colors">
                     <td className="py-2.5 px-3 sm:px-4 font-sans text-slate-600 dark:text-slate-300">
-                      Net Assets (Fleet - Debt + Cash + WC + Scrubbers)
+                      Net Assets (Fleet - Debt + Cash + <span translate="no">WC</span> + Scrubbers)
                     </td>
                     {quarters.map((q) => (
-                      <td key={q} className="py-2.5 px-2 text-right text-slate-600 dark:text-slate-300">
+                      <td
+                        key={q}
+                        translate="no"
+                        className="py-2.5 px-2 text-right text-slate-600 dark:text-slate-300 whitespace-nowrap"
+                      >
                         {formatMillions(modelResults.byQuarter[q]?.netAssets)}
                       </td>
                     ))}
-                    <td className="py-2.5 px-3 text-right bg-amber-400/[0.04] border-l border-amber-400/10 text-slate-700 dark:text-slate-200">
+                    <td
+                      translate="no"
+                      className="py-2.5 px-3 text-right bg-amber-400/[0.04] border-l border-amber-400/10 text-slate-700 dark:text-slate-200 whitespace-nowrap"
+                    >
                       {formatMillions(modelResults.ntm.endNetAssets)}
                     </td>
                   </tr>
 
                   {/* NAV per Diluted Share */}
                   <tr className="hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-colors font-bold text-slate-900 dark:text-white">
-                    <td className="py-2.5 px-3 sm:px-4 font-sans font-bold text-slate-900 dark:text-white">
-                      NAV per Diluted Share ({stockCurrency})
+                    <td
+                      translate="no"
+                      className="py-2.5 px-3 sm:px-4 font-sans font-bold text-slate-900 dark:text-white"
+                    >
+                      NAV / Diluted Share ({stockCurrency})
                     </td>
                     {quarters.map((q) => (
-                      <td key={q} className="py-2.5 px-2 text-right font-bold text-slate-900 dark:text-white">
+                      <td
+                        key={q}
+                        translate="no"
+                        className="py-2.5 px-2 text-right font-bold text-slate-900 dark:text-white whitespace-nowrap"
+                      >
                         {formatSharePrice(modelResults.byQuarter[q]?.navPerShare || 0, stockCurrency)}
                       </td>
                     ))}
-                    <td className="py-2.5 px-3 text-right font-bold bg-amber-400/[0.06] border-l border-amber-400/10 text-slate-900 dark:text-white">
+                    <td
+                      translate="no"
+                      className="py-2.5 px-3 text-right font-bold bg-amber-400/[0.06] border-l border-amber-400/10 text-slate-900 dark:text-white whitespace-nowrap"
+                    >
                       {formatSharePrice(modelResults.ntm.endNavPerShare, stockCurrency)}
                     </td>
                   </tr>
@@ -965,17 +1089,24 @@ export default function ShippingCompanyDetailPage() {
               {/* Projected Dividend / Share */}
               <tr className="hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-colors font-bold text-slate-900 dark:text-white">
                 <td className="py-2.5 px-3 sm:px-4 font-sans font-bold text-slate-900 dark:text-white">
-                  Projected Dividend / Share ({stockCurrency})
+                  Projected Dividend / Share (<span translate="no">{stockCurrency}</span>)
                 </td>
                 {quarters.map((q) => (
-                  <td key={q} className="py-2.5 px-2 text-right font-bold text-slate-900 dark:text-white">
+                  <td
+                    key={q}
+                    translate="no"
+                    className="py-2.5 px-2 text-right font-bold text-slate-900 dark:text-white whitespace-nowrap"
+                  >
                     {formatSharePrice(
                       modelResults.byQuarter[q]?.declaredDividendPerShare || 0,
                       stockCurrency
                     )}
                   </td>
                 ))}
-                <td className="py-2.5 px-3 text-right font-bold bg-amber-400/[0.06] border-l border-amber-400/10 text-slate-900 dark:text-white">
+                <td
+                  translate="no"
+                  className="py-2.5 px-3 text-right font-bold bg-amber-400/[0.06] border-l border-amber-400/10 text-slate-900 dark:text-white whitespace-nowrap"
+                >
                   {formatSharePrice(modelResults.ntm.ntmDividendsDeclaredPerShare, stockCurrency)}
                 </td>
               </tr>
@@ -983,18 +1114,28 @@ export default function ShippingCompanyDetailPage() {
               {/* BLOQUE EN VERDE: P/NAV (solo si showNav = 1) */}
               {showNav && (
                 <tr className="bg-emerald-500/10 dark:bg-emerald-500/15 border-t border-emerald-500/30 font-bold text-emerald-700 dark:text-emerald-400">
-                  <td className="py-3 px-3 sm:px-4 font-sans font-bold text-emerald-700 dark:text-emerald-400">
+                  <td
+                    translate="no"
+                    className="py-3 px-3 sm:px-4 font-sans font-bold text-emerald-700 dark:text-emerald-400"
+                  >
                     P / NAV (Share Price / NAV)
                   </td>
                   {quarters.map((q) => {
                     const pnav = modelResults.byQuarter[q]?.priceToNav ?? null;
                     return (
-                      <td key={q} className="py-3 px-2 text-right font-bold text-emerald-700 dark:text-emerald-400">
+                      <td
+                        key={q}
+                        translate="no"
+                        className="py-3 px-2 text-right font-bold text-emerald-700 dark:text-emerald-400"
+                      >
                         {pnav !== null ? `${pnav.toFixed(2)}x` : "N/A"}
                       </td>
                     );
                   })}
-                  <td className="py-3 px-3 text-right font-black text-emerald-700 dark:text-emerald-300 bg-emerald-500/20 border-l border-emerald-500/25">
+                  <td
+                    translate="no"
+                    className="py-3 px-3 text-right font-black text-emerald-700 dark:text-emerald-300 bg-emerald-500/20 border-l border-emerald-500/25"
+                  >
                     {modelResults.ntm.endPriceToNav !== null
                       ? `${modelResults.ntm.endPriceToNav.toFixed(2)}x`
                       : "N/A"}
@@ -1002,13 +1143,16 @@ export default function ShippingCompanyDetailPage() {
                 </tr>
               )}
 
-              {/* MÚLTIPLOS NTM (12M): Celdas trimestrales neutras apagadas + destacado solo en NTM (12M) */}
+              {/* MÚLTIPLOS NTM (12M) */}
               <tr
                 className={`${
                   !showNav ? "border-t border-slate-200 dark:border-slate-800" : ""
                 } font-bold`}
               >
-                <td className="py-3 px-3 sm:px-4 font-sans font-bold text-emerald-700 dark:text-emerald-400">
+                <td
+                  translate="no"
+                  className="py-3 px-3 sm:px-4 font-sans font-bold text-emerald-700 dark:text-emerald-400"
+                >
                   Projected Dividend Yield (NTM)
                 </td>
                 {quarters.map((q) => (
@@ -1019,12 +1163,19 @@ export default function ShippingCompanyDetailPage() {
                     &bull;
                   </td>
                 ))}
-                <td className="py-3 px-3 text-right font-black text-emerald-700 dark:text-emerald-300 bg-emerald-500/15 dark:bg-emerald-500/20 border-l border-emerald-500/30 text-sm">
+                <td
+                  translate="no"
+                  className="py-3 px-3 text-right font-black text-emerald-700 dark:text-emerald-300 bg-emerald-500/15 dark:bg-emerald-500/20 border-l border-emerald-500/30 text-sm"
+                >
                   {modelResults.ntm.ntmDividendYieldPct.toFixed(1)}%
                 </td>
               </tr>
+
               <tr className="font-bold">
-                <td className="py-3 px-3 sm:px-4 font-sans font-bold text-emerald-700 dark:text-emerald-400">
+                <td
+                  translate="no"
+                  className="py-3 px-3 sm:px-4 font-sans font-bold text-emerald-700 dark:text-emerald-400"
+                >
                   Adjusted PER (NTM)
                 </td>
                 {quarters.map((q) => (
@@ -1036,6 +1187,7 @@ export default function ShippingCompanyDetailPage() {
                   </td>
                 ))}
                 <td
+                  translate="no"
                   title={perTooltip}
                   className={`py-3 px-3 text-right font-black border-l text-sm ${
                     modelResults.ntm.ntmAdjPerNeg
@@ -1046,8 +1198,12 @@ export default function ShippingCompanyDetailPage() {
                   {perDisplay}
                 </td>
               </tr>
+
               <tr className="font-bold">
-                <td className="py-3 px-3 sm:px-4 font-sans font-bold text-emerald-700 dark:text-emerald-400">
+                <td
+                  translate="no"
+                  className="py-3 px-3 sm:px-4 font-sans font-bold text-emerald-700 dark:text-emerald-400"
+                >
                   Adjusted EV / EBITDA (NTM)
                 </td>
                 {quarters.map((q) => (
@@ -1059,6 +1215,7 @@ export default function ShippingCompanyDetailPage() {
                   </td>
                 ))}
                 <td
+                  translate="no"
                   title={evEbitdaTooltip}
                   className={`py-3 px-3 text-right font-black border-l text-sm ${
                     modelResults.ntm.ntmAdjEvEbitdaNeg
@@ -1069,8 +1226,12 @@ export default function ShippingCompanyDetailPage() {
                   {evEbitdaDisplay}
                 </td>
               </tr>
+
               <tr className="font-bold">
-                <td className="py-3 px-3 sm:px-4 font-sans font-bold text-emerald-700 dark:text-emerald-400">
+                <td
+                  translate="no"
+                  className="py-3 px-3 sm:px-4 font-sans font-bold text-emerald-700 dark:text-emerald-400"
+                >
                   Adjusted P / FCF (NTM)
                 </td>
                 {quarters.map((q) => (
@@ -1082,6 +1243,7 @@ export default function ShippingCompanyDetailPage() {
                   </td>
                 ))}
                 <td
+                  translate="no"
                   title={pfcfTooltip}
                   className={`py-3 px-3 text-right font-black border-l text-sm ${
                     modelResults.ntm.ntmAdjPFcfNeg
@@ -1095,15 +1257,25 @@ export default function ShippingCompanyDetailPage() {
 
               {/* Adjusted EBITDA */}
               <tr className="bg-slate-50/80 dark:bg-[#0D1E36] font-bold text-slate-900 dark:text-white border-t-2 border-slate-300 dark:border-blue-400/25">
-                <td className="py-3 px-3 sm:px-4 font-sans font-bold text-slate-900 dark:text-white">
+                <td
+                  translate="no"
+                  className="py-3 px-3 sm:px-4 font-sans font-bold text-slate-900 dark:text-white"
+                >
                   Adjusted EBITDA
                 </td>
                 {quarters.map((q) => (
-                  <td key={q} className="py-3 px-2 text-right font-bold text-slate-900 dark:text-white">
+                  <td
+                    key={q}
+                    translate="no"
+                    className="py-3 px-2 text-right font-bold text-slate-900 dark:text-white whitespace-nowrap"
+                  >
                     {formatMillions(modelResults.byQuarter[q]?.ebitda)}
                   </td>
                 ))}
-                <td className="py-3 px-3 text-right font-black bg-amber-400/10 border-l border-amber-400/20 text-slate-900 dark:text-amber-300">
+                <td
+                  translate="no"
+                  className="py-3 px-3 text-right font-black bg-amber-400/10 border-l border-amber-400/20 text-slate-900 dark:text-amber-300 whitespace-nowrap"
+                >
                   {formatMillions(modelResults.ntm.ntmEbitda)}
                 </td>
               </tr>
@@ -1114,11 +1286,18 @@ export default function ShippingCompanyDetailPage() {
                   Adjusted Net Income
                 </td>
                 {quarters.map((q) => (
-                  <td key={q} className="py-3 px-2 text-right font-bold text-slate-900 dark:text-white">
+                  <td
+                    key={q}
+                    translate="no"
+                    className="py-3 px-2 text-right font-bold text-slate-900 dark:text-white whitespace-nowrap"
+                  >
                     {formatMillions(modelResults.byQuarter[q]?.netIncome || 0)}
                   </td>
                 ))}
-                <td className="py-3 px-3 text-right font-black bg-amber-400/10 border-l border-amber-400/20 text-slate-900 dark:text-amber-300">
+                <td
+                  translate="no"
+                  className="py-3 px-3 text-right font-black bg-amber-400/10 border-l border-amber-400/20 text-slate-900 dark:text-amber-300 whitespace-nowrap"
+                >
                   {formatMillions(modelResults.ntm.ntmNetIncome)}
                 </td>
               </tr>
@@ -1129,13 +1308,22 @@ export default function ShippingCompanyDetailPage() {
                   colSpan={2 + quarters.length}
                   className="py-2.5 px-3 sm:px-4 font-sans font-black text-[10px] uppercase tracking-[0.15em] text-blue-700 dark:text-blue-300"
                 >
-                  {fleetRateMode === "cbm"
-                    ? "FLEET VOLUME (CBMs) & FREIGHT REVENUES"
-                    : fleetRateMode === "container"
-                    ? "FLEET VOLUME (TEUs) & FREIGHT REVENUES"
-                    : "FLEET OPERATING DAYS & TCE REVENUES"}
+                  {fleetRateMode === "cbm" ? (
+                    <>
+                      FLEET VOLUME (<span translate="no">CBMs</span>) &amp; FREIGHT REVENUES
+                    </>
+                  ) : fleetRateMode === "container" ? (
+                    <>
+                      FLEET VOLUME (<span translate="no">TEUs</span>) &amp; FREIGHT REVENUES
+                    </>
+                  ) : (
+                    <>
+                      FLEET OPERATING DAYS &amp; <span translate="no">TCE</span> REVENUES
+                    </>
+                  )}
                 </td>
               </tr>
+
               {(company.vesselTypes || []).map((vessel) => {
                 const sliderCfg = getSliderConfig(vessel, company.segment);
                 const totalNtmUnits = quarters.reduce(
@@ -1148,10 +1336,22 @@ export default function ShippingCompanyDetailPage() {
                     className="hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-colors"
                   >
                     <td className="py-2.5 px-3 sm:px-4 font-sans text-slate-700 dark:text-slate-300">
-                      <span className="font-bold text-slate-900 dark:text-white">
+                      <span
+                        translate="no"
+                        className="font-bold text-slate-900 dark:text-white"
+                      >
                         {vessel.type}
                       </span>{" "}
-                      — {sliderCfg.isVolumeUnit ? `Volume & $/${sliderCfg.unitLabel}` : "Days & TCE"}
+                      —{" "}
+                      {sliderCfg.isVolumeUnit ? (
+                        <>
+                          Volume &amp; <span translate="no">$/{sliderCfg.unitLabel}</span>
+                        </>
+                      ) : (
+                        <>
+                          Days &amp; <span translate="no">TCE</span>
+                        </>
+                      )}
                     </td>
                     {quarters.map((q) => {
                       const qRate =
@@ -1163,7 +1363,8 @@ export default function ShippingCompanyDetailPage() {
                       return (
                         <td
                           key={q}
-                          className="py-2.5 px-2 text-right text-slate-600 dark:text-slate-400"
+                          translate="no"
+                          className="py-2.5 px-2 text-right text-slate-600 dark:text-slate-400 whitespace-nowrap"
                         >
                           <span className="block text-[10px] text-blue-600 dark:text-amber-300 font-mono font-semibold">
                             {sliderCfg.isVolumeUnit
@@ -1175,25 +1376,42 @@ export default function ShippingCompanyDetailPage() {
                         </td>
                       );
                     })}
-                    <td className="py-2.5 px-3 text-right font-semibold bg-amber-400/[0.04] border-l border-amber-400/10 text-slate-700 dark:text-slate-200">
+                    <td
+                      translate="no"
+                      className="py-2.5 px-3 text-right font-semibold bg-amber-400/[0.04] border-l border-amber-400/10 text-slate-700 dark:text-slate-200 whitespace-nowrap"
+                    >
                       {totalNtmUnits.toLocaleString("en-US")}{" "}
                       {sliderCfg.isVolumeUnit ? `${sliderCfg.unitLabel}s` : "d"}
                     </td>
                   </tr>
                 );
               })}
+
               <tr className="bg-slate-50 dark:bg-[#0D1E36] font-bold text-slate-900 dark:text-white border-t border-slate-300 dark:border-blue-400/25">
                 <td className="py-3 px-3 sm:px-4 font-sans font-black">
-                  {fleetRateMode !== "day"
-                    ? "Total Freight & TCE Revenues"
-                    : "Total TCE Revenues"}
+                  {fleetRateMode !== "day" ? (
+                    <>
+                      Total Freight &amp; <span translate="no">TCE</span> Revenues
+                    </>
+                  ) : (
+                    <>
+                      Total <span translate="no">TCE</span> Revenues
+                    </>
+                  )}
                 </td>
                 {quarters.map((q) => (
-                  <td key={q} className="py-3 px-2 text-right text-blue-600 dark:text-blue-300 font-bold">
+                  <td
+                    key={q}
+                    translate="no"
+                    className="py-3 px-2 text-right text-blue-600 dark:text-blue-300 font-bold whitespace-nowrap"
+                  >
                     {formatMillions(modelResults.byQuarter[q]?.quarterRevenue)}
                   </td>
                 ))}
-                <td className="py-3 px-3 text-right bg-amber-400/10 border-l border-amber-400/20 text-blue-700 dark:text-amber-300 font-black">
+                <td
+                  translate="no"
+                  className="py-3 px-3 text-right bg-amber-400/10 border-l border-amber-400/20 text-blue-700 dark:text-amber-300 font-black whitespace-nowrap"
+                >
                   {formatMillions(modelResults.ntm.ntmRevenues)}
                 </td>
               </tr>
@@ -1206,7 +1424,8 @@ export default function ShippingCompanyDetailPage() {
                       colSpan={2 + quarters.length}
                       className="py-2.5 px-3 sm:px-4 font-sans font-black text-[10px] uppercase tracking-[0.15em] text-blue-700 dark:text-blue-300"
                     >
-                      NAV SENSITIVE — ADJUSTED FLEET VALUE SHOCKS &amp; IMPLIED P / NAV
+                      <span translate="no">NAV</span> SENSITIVE — ADJUSTED FLEET VALUE SHOCKS &amp; IMPLIED{" "}
+                      <span translate="no">P / NAV</span>
                     </td>
                   </tr>
                   {NAV_SENSITIVITY_SHOCKS.map((shock) => {
@@ -1218,7 +1437,6 @@ export default function ShippingCompanyDetailPage() {
                         : endSens.isNegativeNav
                         ? "Neg."
                         : "N/A";
-
                     return (
                       <tr
                         key={`nav-sens-${shock.key}`}
@@ -1226,6 +1444,7 @@ export default function ShippingCompanyDetailPage() {
                       >
                         <td className="py-2.5 px-3 sm:px-4 font-sans text-slate-700 dark:text-slate-300">
                           <span
+                            translate="no"
                             className={`inline-block w-12 text-center font-mono font-extrabold text-[11px] px-1.5 py-0.5 rounded mr-2 ${
                               isDownside
                                 ? "bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/25"
@@ -1235,10 +1454,11 @@ export default function ShippingCompanyDetailPage() {
                             {shock.label}
                           </span>
                           <span className="font-semibold text-slate-800 dark:text-slate-200">
-                            Fleet Value ({shock.label})
+                            Fleet Value (<span translate="no">{shock.label}</span>)
                           </span>
                           <span className="block text-[10px] text-slate-400 mt-0.5 pl-14">
-                            Implied NAV / Share &amp; P / NAV
+                            Implied <span translate="no">NAV / Share</span> &amp;{" "}
+                            <span translate="no">P / NAV</span>
                           </span>
                         </td>
                         {quarters.map((q) => {
@@ -1250,11 +1470,11 @@ export default function ShippingCompanyDetailPage() {
                               : sens.isNegativeNav
                               ? "Neg."
                               : "N/A";
-
                           return (
                             <td
                               key={`${shock.key}-${q}`}
-                              className="py-2.5 px-2 text-right text-slate-600 dark:text-slate-300"
+                              translate="no"
+                              className="py-2.5 px-2 text-right text-slate-600 dark:text-slate-300 whitespace-nowrap"
                             >
                               <span className="block text-[10px] text-slate-500 dark:text-slate-400 font-mono">
                                 {formatMillions(sens.fleetValue)}
@@ -1273,7 +1493,10 @@ export default function ShippingCompanyDetailPage() {
                             </td>
                           );
                         })}
-                        <td className="py-2.5 px-3 text-right bg-amber-400/[0.04] border-l border-amber-400/10 text-slate-700 dark:text-slate-200">
+                        <td
+                          translate="no"
+                          className="py-2.5 px-3 text-right bg-amber-400/[0.04] border-l border-amber-400/10 text-slate-700 dark:text-slate-200 whitespace-nowrap"
+                        >
                           <span className="block text-[10px] text-slate-500 dark:text-slate-400 font-mono">
                             {formatMillions(endSens.fleetValue)}
                           </span>
@@ -1305,6 +1528,7 @@ export default function ShippingCompanyDetailPage() {
 function KpiCard({
   label,
   value,
+  noTranslateLabel = false,
   highlight = false,
   isGold = false,
   isNegative = false,
@@ -1317,6 +1541,7 @@ function KpiCard({
     : highlight
     ? "via-emerald-400"
     : "via-blue-400";
+
   const valueColor = isGold
     ? "text-amber-600 dark:text-amber-400"
     : isNegative
@@ -1324,20 +1549,27 @@ function KpiCard({
     : highlight
     ? "text-emerald-600 dark:text-emerald-400"
     : "text-slate-900 dark:text-white";
+
   return (
     <div
       title={tooltip}
-      className={`relative overflow-hidden bg-white dark:bg-gradient-to-b dark:from-[#0E1E36] dark:to-[#091426] border border-slate-200 dark:border-blue-400/20 hover:border-amber-400/50 rounded-2xl p-4 text-center shadow-sm hover:shadow-[0_12px_28px_rgba(2,12,27,0.45)] hover:-translate-y-0.5 transition-all duration-200 ${
+      className={`relative overflow-hidden bg-white dark:bg-gradient-to-b dark:from-[#0E1E36] dark:to-[#091426] border border-slate-200 dark:border-blue-400/20 hover:border-amber-400/50 rounded-2xl p-4 text-center shadow-sm hover:shadow-[0_12px_28px_rgba(2,12,27,0.45)] hover:-translate-y-0.5 transition-all duration-200 flex flex-col justify-center ${
         tooltip ? "cursor-help" : ""
       }`}
     >
       <div
         className={`absolute inset-x-4 top-0 h-[2px] bg-gradient-to-r from-transparent ${topLineGradient} to-transparent opacity-80`}
       />
-      <div className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+      <div
+        translate={noTranslateLabel ? "no" : undefined}
+        className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5 leading-snug"
+      >
         {label}
       </div>
-      <div className={`text-lg sm:text-xl font-black tracking-tight tabular-nums ${valueColor}`}>
+      <div
+        translate="no"
+        className={`text-lg sm:text-xl font-black tracking-tight tabular-nums ${valueColor}`}
+      >
         {value}
       </div>
     </div>
