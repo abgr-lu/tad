@@ -189,7 +189,7 @@ export default function LandingPage() {
               <div className="mt-7 w-full flex flex-wrap items-center justify-center lg:justify-start gap-5 sm:gap-6 pt-5 border-t border-white/10">
                 <div className="text-center lg:text-left">
                   <div className="text-xl sm:text-2xl font-black text-white tracking-tight">
-                    50<span className="text-amber-400">+</span>
+                    40<span className="text-amber-400">+</span>
                   </div>
                   <div className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">
                     Global Shipping Stocks
@@ -207,7 +207,7 @@ export default function LandingPage() {
                 <div className="h-8 w-px bg-white/10 hidden sm:block" />
                 <div className="hidden sm:block text-center lg:text-left">
                   <div className="text-xl sm:text-2xl font-black text-emerald-400 tracking-tight">
-                    Live TCE
+                    Interactive TCE
                   </div>
                   <div className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">
                     Dynamic Valuation Engine
