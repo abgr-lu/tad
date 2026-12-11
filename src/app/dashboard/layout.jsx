@@ -73,7 +73,7 @@ function ThemeToggle({ isDark, toggleTheme }) {
     <button
       type="button"
       onClick={toggleTheme}
-      className="flex items-center justify-center gap-2 w-full text-[10px] font-extrabold tracking-[0.18em] uppercase py-2.5 px-4 rounded-xl border transition-all bg-slate-100 dark:bg-white/[0.04] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-blue-400/20 hover:border-amber-400/40 hover:bg-slate-200/70 dark:hover:bg-white/[0.08] cursor-pointer"
+      className="flex items-center justify-center gap-2 w-full text-[10px] font-extrabold tracking-[0.18em] uppercase py-2.5 px-4 rounded-xl border transition-all bg-slate-100 dark:bg-white/[0.04] text-slate-700 dark:text-slate-300 border-slate-300 dark:border-blue-400/20 hover:border-amber-400/40 hover:bg-slate-200/70 dark:hover:bg-white/[0.08] cursor-pointer"
     >
       {isDark ? (
         <>
@@ -163,13 +163,26 @@ export default function DashboardLayout({ children }) {
 
   const sidebarLinks = [
     { name: "Overview", href: "/dashboard", icon: <Icons.Overview />, hasAccess: true },
-    { name: "Shipping Module", href: "/dashboard/shipping", icon: <Icons.Ship />, hasAccess: permissions?.hasShipping },
-    { name: "Excel Platform", href: "/dashboard/companies", icon: <Icons.Excel />, hasAccess: permissions?.hasExcel },
+    {
+      name: "Shipping Module",
+      href: "/dashboard/shipping",
+      icon: <Icons.Ship />,
+      hasAccess: permissions?.hasShipping,
+      noTranslate: true,
+    },
+    {
+      name: "Excel Platform",
+      href: "/dashboard/companies",
+      icon: <Icons.Excel />,
+      hasAccess: permissions?.hasExcel,
+      noTranslate: true,
+    },
     {
       name: "Mining Module",
       href: "/dashboard/mining",
       icon: <Icons.Pickaxe />,
       comingSoon: true,
+      noTranslate: true,
       comingSoonMessage: "Module in development.\n\nThe Mining Companies Module will be available very soon.",
     },
     { name: "My Profile", href: "/dashboard/profile", icon: <Icons.Profile />, hasAccess: true },
@@ -211,14 +224,14 @@ export default function DashboardLayout({ children }) {
             </Link>
             <button
               type="button"
-              className="md:hidden text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white ml-2 cursor-pointer"
+              className="md:hidden text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white ml-2 cursor-pointer"
               onClick={() => setIsMobileMenuOpen(false)}
             >
               <Icons.Close />
             </button>
           </div>
 
-          <span className="px-3 mb-2 text-[9px] font-black uppercase tracking-[0.22em] text-slate-400 dark:text-blue-300/60">
+          <span className="px-3 mb-2 text-[9px] font-black uppercase tracking-[0.22em] text-slate-500 dark:text-blue-300/60">
             Terminal Navigation
           </span>
 
@@ -229,7 +242,6 @@ export default function DashboardLayout({ children }) {
                 !link.comingSoon &&
                 (pathname === link.href ||
                   (pathname.startsWith(link.href) && link.href !== "/dashboard"));
-
               return (
                 <li key={link.href}>
                   <Link
@@ -238,29 +250,32 @@ export default function DashboardLayout({ children }) {
                     className={`relative flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-all duration-200 font-bold text-sm group cursor-pointer ${
                       isActive
                         ? "bg-gradient-to-r from-blue-600 via-blue-600 to-indigo-600 text-white shadow-[0_6px_18px_rgba(37,99,235,0.35)] border border-blue-400/30"
-                        : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.05] hover:text-blue-600 dark:hover:text-amber-300"
+                        : "text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.05] hover:text-blue-600 dark:hover:text-amber-300"
                     }`}
                   >
                     {/* Indicador lateral ámbar cuando está activo */}
                     {isActive && (
                       <span className="absolute left-0 inset-y-2 w-1 rounded-r-full bg-amber-300" />
                     )}
-
                     <div className="flex items-center gap-3 min-w-0">
                       <span
                         className={`shrink-0 ${
                           isActive
                             ? "text-amber-300"
-                            : "text-slate-400 dark:text-slate-400 group-hover:text-blue-600 dark:group-hover:text-amber-300 transition-colors"
+                            : "text-slate-500 dark:text-slate-400 group-hover:text-blue-600 dark:group-hover:text-amber-300 transition-colors"
                         }`}
                       >
                         {link.icon}
                       </span>
-                      <span className="tracking-tight truncate">{link.name}</span>
+                      <span
+                        translate={link.noTranslate ? "no" : undefined}
+                        className="tracking-tight truncate"
+                      >
+                        {link.name}
+                      </span>
                     </div>
-
                     {link.comingSoon ? (
-                      <span className="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-amber-400/15 text-amber-600 dark:text-amber-300 border border-amber-400/30 shrink-0">
+                      <span className="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-amber-400/15 text-amber-700 dark:text-amber-300 border border-amber-400/30 shrink-0">
                         Soon
                       </span>
                     ) : (
@@ -287,12 +302,12 @@ export default function DashboardLayout({ children }) {
               )}
             </div>
             <div className="min-w-0 flex-1">
-              <div className="text-xs font-extrabold text-slate-900 dark:text-white tracking-tight truncate">
+              <div translate="no" className="text-xs font-extrabold text-slate-900 dark:text-white tracking-tight truncate">
                 {user?.name || "Loading..."}
               </div>
               <div className="flex items-center gap-1.5 mt-0.5">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400">
+                <span className="text-[9px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   Active Session
                 </span>
               </div>
