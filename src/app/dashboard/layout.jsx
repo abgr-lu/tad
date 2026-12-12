@@ -322,7 +322,7 @@ export default function DashboardLayout({ children }) {
       </nav>
 
       {/* CONTENIDO PRINCIPAL */}
-      <main className="flex-1 transition-all duration-200 md:ml-64 min-h-screen relative bg-[#F8FAFC] dark:bg-[#050D1A]">
+      <main className="flex-1 min-w-0 transition-all duration-200 md:ml-64 min-h-screen relative bg-[#F8FAFC] dark:bg-[#050D1A]">
         {/* BARRA SUPERIOR MÓVIL CON LOGOTIPO ADAPTATIVO */}
         <div className="md:hidden flex items-center justify-between p-4 bg-white dark:bg-[#07162C] border-b border-slate-200 dark:border-blue-400/20 shadow-sm sticky top-0 z-30">
           <Link href="/dashboard" className="flex items-center">
