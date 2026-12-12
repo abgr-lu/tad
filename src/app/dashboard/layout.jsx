@@ -75,15 +75,14 @@ function ThemeToggle({ isDark, toggleTheme }) {
       onClick={toggleTheme}
       className="flex items-center justify-center gap-2 w-full text-[10px] font-extrabold tracking-[0.18em] uppercase py-2.5 px-4 rounded-xl border transition-all bg-slate-100 dark:bg-white/[0.04] text-slate-700 dark:text-slate-300 border-slate-300 dark:border-blue-400/20 hover:border-amber-400/40 hover:bg-slate-200/70 dark:hover:bg-white/[0.08] cursor-pointer"
     >
-      {isDark ? (
-        <>
-          <Icons.Sun /> Light Mode
-        </>
-      ) : (
-        <>
-          <Icons.Moon /> Dark Mode
-        </>
-      )}
+      <span className={isDark ? "inline-flex items-center gap-2" : "hidden"}>
+        <Icons.Sun />
+        <span>Light Mode</span>
+      </span>
+      <span className={!isDark ? "inline-flex items-center gap-2" : "hidden"}>
+        <Icons.Moon />
+        <span>Dark Mode</span>
+      </span>
     </button>
   );
 }
