@@ -4,6 +4,8 @@ import { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
+import LanguageSelector from "@/app/components/LanguageSelector";
+import { useLanguage } from "@/context/LanguageContext";
 
 function EyeIcon({ open }) {
   if (open) {
@@ -18,7 +20,6 @@ function EyeIcon({ open }) {
       </svg>
     );
   }
-
   return (
     <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
       <path
@@ -32,8 +33,9 @@ function EyeIcon({ open }) {
 
 export default function SignUpPage() {
   const router = useRouter();
+  const { lang, t } = useLanguage();
+  const U = t.signup;
 
-  // Estados locales para el formulario
   const [formData, setFormData] = useState({
     name: "",
     email: "",
@@ -47,7 +49,6 @@ export default function SignUpPage() {
   const [errorMsg, setErrorMsg] = useState("");
   const [loading, setLoading] = useState(false);
 
-  // Manejo de cambios en los inputs
   const handleChange = (e) => {
     setFormData({
       ...formData,
@@ -56,7 +57,6 @@ export default function SignUpPage() {
     if (errorMsg) setErrorMsg("");
   };
 
-  // Comprobaciones visuales en tiempo real cuando ya se escribió en los campos de confirmación
   const emailMismatch =
     formData.confirmEmail.length > 0 &&
     formData.email.trim().toLowerCase() !== formData.confirmEmail.trim().toLowerCase();
@@ -64,7 +64,6 @@ export default function SignUpPage() {
   const passwordMismatch =
     formData.confirmPassword.length > 0 && formData.password !== formData.confirmPassword;
 
-  // Envío del formulario de registro
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (loading) return;
@@ -74,16 +73,17 @@ export default function SignUpPage() {
     const cleanConfirmEmail = formData.confirmEmail.trim().toLowerCase();
 
     if (cleanEmail !== cleanConfirmEmail) {
-      setErrorMsg("Email addresses do not match. Please verify both fields.");
+      setErrorMsg(U.emailMismatchError);
       return;
     }
 
     if (formData.password !== formData.confirmPassword) {
-      setErrorMsg("Passwords do not match. Please verify both fields.");
+      setErrorMsg(U.passwordMismatchError);
       return;
     }
 
     setLoading(true);
+
     try {
       const res = await fetch("/api/auth/signup", {
         method: "POST",
@@ -94,20 +94,21 @@ export default function SignUpPage() {
           name: formData.name.trim(),
           email: cleanEmail,
           password: formData.password,
+          lang,
         }),
       });
 
       const data = await res.json();
+
       if (!res.ok) {
-        throw new Error(data.error || "Failed to create account. Please try again.");
+        throw new Error(data.error || U.defaultError);
       }
 
-      // Redirigir directamente al panel con el Free Trial activo
       router.push("/dashboard");
       router.refresh();
     } catch (err) {
       console.error("Registration error:", err);
-      setErrorMsg(err.message || "An unexpected error occurred.");
+      setErrorMsg(err.message || U.unexpectedError);
       setLoading(false);
     }
   };
@@ -122,7 +123,12 @@ export default function SignUpPage() {
       <div className="absolute inset-0 z-0 bg-gradient-to-b from-[#02142B] via-[#041D3F]/90 to-[#021024] pointer-events-none" />
 
       {/* TARJETA CENTRAL DE REGISTRO */}
-      <div className="relative z-10 w-full max-w-md bg-[#0B1E38]/90 backdrop-blur-xl border border-blue-500/20 rounded-3xl p-8 sm:p-10 shadow-2xl">
+      <div className="relative z-10 w-full max-w-md bg-[#0B1E38]/90 backdrop-blur-xl border border-blue-500/20 rounded-3xl p-7 sm:p-10 shadow-2xl">
+        {/* SELECTOR DE IDIOMA EN LA PARTE SUPERIOR */}
+        <div className="flex justify-end mb-4">
+          <LanguageSelector variant="dark" />
+        </div>
+
         {/* LOGOTIPO CORPORATIVO OFICIAL */}
         <div className="flex justify-center mb-6">
           <Link href="/" className="inline-block transition-transform duration-200 hover:scale-[1.02]">
@@ -140,14 +146,14 @@ export default function SignUpPage() {
         {/* TÍTULO Y DESCRIPCIÓN DEL ACCESO */}
         <div className="text-center mb-8">
           <h1 className="text-2xl font-[900] text-white tracking-tight uppercase italic">
-            Start Your <span className="text-amber-400">Free Trial</span>
+            {U.titleStart} <span className="text-amber-400">{U.titleHighlight}</span>
           </h1>
           <p className="text-xs text-slate-300 mt-2 font-medium">
-            24-hour full access to shipping module with interactive simulator
+            {U.subtitle}
           </p>
         </div>
 
-        {/* ALERTA DE ERROR SI EL REGISTRO O LA VALIDACIÓN FALLA */}
+        {/* ALERTA DE ERROR */}
         {errorMsg && (
           <div className="mb-6 p-3.5 bg-rose-500/10 border border-rose-500/30 rounded-xl text-xs font-semibold text-rose-400 text-center animate-fade-in">
             {errorMsg}
@@ -156,10 +162,9 @@ export default function SignUpPage() {
 
         {/* FORMULARIO */}
         <form onSubmit={handleSubmit} className="space-y-4">
-          {/* FULL NAME */}
           <div>
             <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-300 mb-1.5 ml-1">
-              Full Name
+              {U.nameLabel}
             </label>
             <input
               type="text"
@@ -168,15 +173,14 @@ export default function SignUpPage() {
               disabled={loading}
               value={formData.name}
               onChange={handleChange}
-              placeholder="e.g. John Doe"
+              placeholder={U.namePlaceholder}
               className="w-full bg-[#04142B] border border-blue-500/20 focus:border-amber-400 rounded-xl px-4 py-3 text-sm text-white placeholder-slate-500 outline-none transition-colors disabled:opacity-50"
             />
           </div>
 
-          {/* EMAIL */}
           <div>
             <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-300 mb-1.5 ml-1">
-              Work or Personal Email
+              {U.emailLabel}
             </label>
             <input
               type="email"
@@ -185,15 +189,14 @@ export default function SignUpPage() {
               disabled={loading}
               value={formData.email}
               onChange={handleChange}
-              placeholder="investor@example.com"
+              placeholder={U.emailPlaceholder}
               className="w-full bg-[#04142B] border border-blue-500/20 focus:border-amber-400 rounded-xl px-4 py-3 text-sm text-white placeholder-slate-500 outline-none transition-colors disabled:opacity-50"
             />
           </div>
 
-          {/* CONFIRM EMAIL */}
           <div>
             <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-300 mb-1.5 ml-1">
-              Confirm Email
+              {U.confirmEmailLabel}
             </label>
             <input
               type="email"
@@ -202,7 +205,7 @@ export default function SignUpPage() {
               disabled={loading}
               value={formData.confirmEmail}
               onChange={handleChange}
-              placeholder="Repeat your email address"
+              placeholder={U.confirmEmailPlaceholder}
               className={`w-full bg-[#04142B] border rounded-xl px-4 py-3 text-sm text-white placeholder-slate-500 outline-none transition-colors disabled:opacity-50 ${
                 emailMismatch
                   ? "border-rose-500/60 focus:border-rose-400"
@@ -211,15 +214,14 @@ export default function SignUpPage() {
             />
             {emailMismatch && (
               <p className="text-[11px] text-rose-400 font-medium mt-1 ml-1">
-                Emails do not match
+                {U.emailMismatch}
               </p>
             )}
           </div>
 
-          {/* PASSWORD CON OJO */}
           <div>
             <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-300 mb-1.5 ml-1">
-              Password
+              {U.passwordLabel}
             </label>
             <div className="relative">
               <input
@@ -236,7 +238,7 @@ export default function SignUpPage() {
                 type="button"
                 onClick={() => setShowPassword((prev) => !prev)}
                 disabled={loading}
-                aria-label={showPassword ? "Hide password" : "Show password"}
+                aria-label={showPassword ? U.hidePassword : U.showPassword}
                 className="absolute inset-y-0 right-0 px-3.5 flex items-center text-slate-400 hover:text-amber-400 transition-colors cursor-pointer"
               >
                 <EyeIcon open={showPassword} />
@@ -244,10 +246,9 @@ export default function SignUpPage() {
             </div>
           </div>
 
-          {/* CONFIRM PASSWORD CON OJO */}
           <div>
             <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-300 mb-1.5 ml-1">
-              Confirm Password
+              {U.confirmPasswordLabel}
             </label>
             <div className="relative">
               <input
@@ -268,7 +269,7 @@ export default function SignUpPage() {
                 type="button"
                 onClick={() => setShowConfirmPassword((prev) => !prev)}
                 disabled={loading}
-                aria-label={showConfirmPassword ? "Hide confirm password" : "Show confirm password"}
+                aria-label={showConfirmPassword ? U.hideConfirmPassword : U.showConfirmPassword}
                 className="absolute inset-y-0 right-0 px-3.5 flex items-center text-slate-400 hover:text-amber-400 transition-colors cursor-pointer"
               >
                 <EyeIcon open={showConfirmPassword} />
@@ -276,12 +277,11 @@ export default function SignUpPage() {
             </div>
             {passwordMismatch && (
               <p className="text-[11px] text-rose-400 font-medium mt-1 ml-1">
-                Passwords do not match
+                {U.passwordMismatch}
               </p>
             )}
           </div>
 
-          {/* BOTÓN DE ACCIÓN PRINCIPAL */}
           <button
             type="submit"
             disabled={loading}
@@ -290,10 +290,10 @@ export default function SignUpPage() {
             {loading ? (
               <>
                 <span className="inline-block animate-spin rounded-full h-4 w-4 border-2 border-slate-950 border-t-transparent" />
-                <span>Creating Account...</span>
+                <span>{U.submittingBtn}</span>
               </>
             ) : (
-              <span>Activate Free Trial &rarr;</span>
+              <span>{U.submitBtn}</span>
             )}
           </button>
         </form>
@@ -301,12 +301,12 @@ export default function SignUpPage() {
         {/* PIE DE TARJETA: ENLACE A SIGN IN */}
         <div className="mt-8 pt-6 border-t border-slate-800 text-center">
           <p className="text-xs text-slate-400 font-medium">
-            Already have an active account?{" "}
+            {U.alreadyHaveAccount}{" "}
             <Link
               href="/signin"
               className="text-amber-400 hover:text-amber-300 font-bold transition-colors ml-1"
             >
-              Sign In
+              {U.signInLink}
             </Link>
           </p>
         </div>
@@ -315,7 +315,7 @@ export default function SignUpPage() {
       {/* PIE DE PÁGINA MÍNIMO DE SEGURIDAD */}
       <div className="relative z-10 mt-8 text-center">
         <p className="text-[11px] text-slate-500 font-medium">
-          Protected by enterprise-grade encryption. No credit card required.
+          {U.securityFooter}
         </p>
       </div>
     </div>

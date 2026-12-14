@@ -8,7 +8,6 @@ import { query } from "@/lib/db";
 
 const resend = new Resend(process.env.RESEND_API_KEY);
 
-// Lista de dominios de correo temporal / desechable más habituales
 const DISPOSABLE_DOMAINS = new Set([
   "10minutemail.com", "10minutemail.net", "guerrillamail.com", "guerrillamail.org",
   "guerrillamail.net", "guerrillamail.biz", "guerrillamail.de", "sharklasers.com",
@@ -22,9 +21,6 @@ const DISPOSABLE_DOMAINS = new Set([
   "spamgourmet.com", "crazymailing.com", "tmail.ws", "tmails.net", "moakt.com",
 ]);
 
-/**
- * Normaliza el correo para evitar alias tipo usuario+test@gmail.com o u.s.u.a.r.i.o@gmail.com
- */
 function getCanonicalEmail(email) {
   const [localPart, domain] = email.split("@");
   if (!localPart || !domain) return email;
@@ -38,9 +34,6 @@ function getCanonicalEmail(email) {
   return `${localPart.split("+")[0]}@${domain}`;
 }
 
-/**
- * Obtiene la IP real del cliente detrás de proxies/CDNs (Railway, Cloudflare, etc.)
- */
 function getClientIp(request) {
   const forwardedFor = request.headers.get("x-forwarded-for");
   if (forwardedFor) {
@@ -67,40 +60,108 @@ function getFirstName(fullName = "") {
   return parts[0] || "Investor";
 }
 
-function buildWelcomeEmail({ firstName, dashboardUrl }) {
+function buildWelcomeEmail({ firstName, dashboardUrl, lang = "en" }) {
   const safeFirstName = escapeHtml(firstName);
 
-  const text = `Dear ${firstName},
+  const copy = {
+    en: {
+      subject: "Welcome to Ourios Analytics!",
+      subtitle: "Institutional Maritime Intelligence",
+      greeting: `Dear ${safeFirstName},`,
+      rawGreeting: `Dear ${firstName},`,
+      welcome: "Welcome to Ourios Analytics!",
+      p1: "Thank you for joining us. We're delighted to have you on board.",
+      p2: "Our mission is to provide shipping investors with the data, insights and analytical tools they need to make better-informed investment decisions.",
+      accessIntro: "With Ourios Analytics, you will have access to:",
+      mod1Desc:
+        "In-depth financial data, valuation metrics and performance analysis of listed shipping companies.",
+      mod2Desc:
+        "Detailed financial models designed to help you evaluate companies, assess investment opportunities and track market developments.",
+      p3: "We are continuously working to expand and improve our platform, bringing you valuable insights and tools to stay ahead in an ever-changing shipping market.",
+      p4: "If you have any questions, suggestions or feedback, please don't hesitate to get in touch. We'd love to hear from you.",
+      p5: "Thank you for trusting Ourios Analytics. We look forward to being part of your investment journey!",
+      cta: "Enter Ourios Terminal →",
+      regards: "Best regards,",
+      team: "The Ourios Analytics Team",
+      tagline: "Data. Insights. Smarter Decisions.",
+    },
+    es: {
+      subject: "¡Bienvenido a Ourios Analytics!",
+      subtitle: "Inteligencia Marítima Institucional",
+      greeting: `Estimado/a ${safeFirstName},`,
+      rawGreeting: `Estimado/a ${firstName},`,
+      welcome: "¡Bienvenido a Ourios Analytics!",
+      p1: "Muchas gracias por unirte a nosotros. Estamos encantados de tenerte a bordo.",
+      p2: "Nuestra misión es proporcionar a los inversores del sector marítimo los datos, el análisis y las herramientas necesarias para tomar decisiones de inversión mejor fundamentadas.",
+      accessIntro: "Con Ourios Analytics tendrás acceso a:",
+      mod1Desc:
+        "Datos financieros detallados, métricas de valoración y análisis de rendimiento de compañías navieras cotizadas.",
+      mod2Desc:
+        "Modelos financieros detallados diseñados para ayudarte a evaluar compañías, analizar oportunidades de inversión y seguir la evolución del mercado.",
+      p3: "Trabajamos continuamente para ampliar y mejorar nuestra plataforma, ofreciéndote análisis y herramientas de alto valor para mantenerte por delante en un mercado marítimo en constante cambio.",
+      p4: "Si tienes cualquier pregunta, sugerencia o comentario, no dudes en ponerte en contacto con nosotros. Estaremos encantados de escucharte.",
+      p5: "Gracias por confiar en Ourios Analytics. ¡Esperamos acompañarte en tu camino como inversor!",
+      cta: "Entrar a Ourios Terminal →",
+      regards: "Un cordial saludo,",
+      team: "El equipo de Ourios Analytics",
+      tagline: "Datos. Análisis. Decisiones más Inteligentes.",
+    },
+    fr: {
+      subject: "Bienvenue sur Ourios Analytics !",
+      subtitle: "Intelligence Maritime Institutionnelle",
+      greeting: `Cher/Chère ${safeFirstName},`,
+      rawGreeting: `Cher/Chère ${firstName},`,
+      welcome: "Bienvenue sur Ourios Analytics !",
+      p1: "Merci de nous avoir rejoints. Nous sommes ravis de vous compter parmi nous.",
+      p2: "Notre mission est de fournir aux investisseurs du secteur maritime les données, les analyses et les outils nécessaires pour prendre des décisions d'investissement plus éclairées.",
+      accessIntro: "Avec Ourios Analytics, vous aurez accès à :",
+      mod1Desc:
+        "Données financières approfondies, multiples de valorisation et analyse des performances des sociétés maritimes cotées.",
+      mod2Desc:
+        "Modèles financiers détaillés conçus pour vous aider à évaluer les sociétés, analyser les opportunités d'investissement et suivre l'évolution du marché.",
+      p3: "Nous travaillons en permanence à l'enrichissement de notre plateforme afin de vous offrir des analyses et des outils précieux pour garder une longueur d'avance sur un marché maritime en constante évolution.",
+      p4: "Si vous avez des questions, suggestions ou retours, n'hésitez pas à nous contacter. Nous serions ravis d'échanger avec vous.",
+      p5: "Merci de faire confiance à Ourios Analytics. Nous sommes impatients de vous accompagner dans votre parcours d'investissement !",
+      cta: "Accéder au Terminal Ourios →",
+      regards: "Cordialement,",
+      team: "L'équipe Ourios Analytics",
+      tagline: "Données. Analyses. Décisions Plus Éclairées.",
+    },
+  };
 
-Welcome to Ourios Analytics!
+  const c = copy[lang] || copy.en;
 
-Thank you for joining us. We're delighted to have you on board.
+  const text = `${c.rawGreeting}
 
-Our mission is to provide shipping investors with the data, insights and analytical tools they need to make better-informed investment decisions.
+${c.welcome}
 
-With Ourios Analytics, you will have access to:
-- Shipping Companies Module: In-depth financial data, valuation metrics and performance analysis of listed shipping companies.
-- Excel Financial Modeling Platform: Detailed financial models designed to help you evaluate companies, assess investment opportunities and track market developments.
+${c.p1}
 
-We are continuously working to expand and improve our platform, bringing you valuable insights and tools to stay ahead in an ever-changing shipping market.
+${c.p2}
 
-If you have any questions, suggestions or feedback, please don't hesitate to get in touch. We'd love to hear from you.
+${c.accessIntro}
+- Shipping Companies Module: ${c.mod1Desc}
+- Excel Financial Modeling Platform: ${c.mod2Desc}
 
-Thank you for trusting Ourios Analytics. We look forward to being part of your investment journey!
+${c.p3}
 
-Best regards,
-The Ourios Analytics Team
-Data. Insights. Smarter Decisions.
+${c.p4}
 
-Access your dashboard: ${dashboardUrl}`;
+${c.p5}
+
+${c.regards}
+${c.team}
+${c.tagline}
+
+${dashboardUrl}`;
 
   const html = `
 <!DOCTYPE html>
-<html lang="en">
+<html lang="${lang}">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Welcome to Ourios Analytics</title>
+  <title>${escapeHtml(c.subject)}</title>
 </head>
 <body style="margin: 0; padding: 0; background-color: #f1f5f9; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #0f172a;">
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color: #f1f5f9; padding: 32px 16px;">
@@ -115,7 +176,7 @@ Access your dashboard: ${dashboardUrl}`;
                 OURIOS <span style="color: #fbbf24;">ANALYTICS</span>
               </div>
               <div style="font-size: 11px; font-weight: 700; letter-spacing: 0.16em; color: #93c5fd; text-transform: uppercase; margin-top: 4px;">
-                Institutional Maritime Intelligence
+                ${c.subtitle}
               </div>
             </td>
           </tr>
@@ -124,49 +185,49 @@ Access your dashboard: ${dashboardUrl}`;
           <tr>
             <td style="padding: 32px; font-size: 15px; line-height: 1.65; color: #1e293b;">
               <p style="margin: 0 0 18px 0; font-size: 16px; font-weight: 700; color: #0f172a;">
-                Dear ${safeFirstName},
+                ${c.greeting}
               </p>
 
               <p style="margin: 0 0 16px 0; font-size: 17px; font-weight: 800; color: #07162C;">
-                Welcome to Ourios Analytics!
+                ${c.welcome}
               </p>
 
               <p style="margin: 0 0 16px 0;">
-                Thank you for joining us. We're delighted to have you on board.
+                ${c.p1}
               </p>
 
               <p style="margin: 0 0 20px 0;">
-                Our mission is to provide shipping investors with the data, insights and analytical tools they need to make better-informed investment decisions.
+                ${c.p2}
               </p>
 
               <p style="margin: 0 0 12px 0; font-weight: 700; color: #0f172a;">
-                With Ourios Analytics, you will have access to:
+                ${c.accessIntro}
               </p>
 
-              <!-- BLOQUE DE MÓDULOS -->
+              <!-- BLOQUE DE MÓDULOS (Nombres propios intactos) -->
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin: 0 0 22px 0;">
                 <tr>
                   <td style="padding: 14px 16px; background-color: #f8fafc; border-left: 3px solid #2563eb; border-radius: 0 10px 10px 0;">
                     <p style="margin: 0 0 10px 0; font-size: 14px; line-height: 1.55; color: #1e293b;">
-                      <strong style="color: #07162C;">Shipping Companies Module:</strong> In-depth financial data, valuation metrics and performance analysis of listed shipping companies.
+                      <strong style="color: #07162C;">Shipping Companies Module:</strong> ${c.mod1Desc}
                     </p>
                     <p style="margin: 0; font-size: 14px; line-height: 1.55; color: #1e293b;">
-                      <strong style="color: #07162C;">Excel Financial Modeling Platform:</strong> Detailed financial models designed to help you evaluate companies, assess investment opportunities and track market developments.
+                      <strong style="color: #07162C;">Excel Financial Modeling Platform:</strong> ${c.mod2Desc}
                     </p>
                   </td>
                 </tr>
               </table>
 
               <p style="margin: 0 0 16px 0;">
-                We are continuously working to expand and improve our platform, bringing you valuable insights and tools to stay ahead in an ever-changing shipping market.
+                ${c.p3}
               </p>
 
               <p style="margin: 0 0 16px 0;">
-                If you have any questions, suggestions or feedback, please don't hesitate to get in touch. We'd love to hear from you.
+                ${c.p4}
               </p>
 
               <p style="margin: 0 0 26px 0;">
-                Thank you for trusting Ourios Analytics. We look forward to being part of your investment journey!
+                ${c.p5}
               </p>
 
               <!-- BOTÓN DE ACCESO DIRECTO -->
@@ -174,7 +235,7 @@ Access your dashboard: ${dashboardUrl}`;
                 <tr>
                   <td align="center" style="border-radius: 10px; background-color: #fbbf24;">
                     <a href="${dashboardUrl}" target="_blank" style="display: inline-block; padding: 13px 26px; font-size: 13px; font-weight: 800; color: #07162C; text-decoration: none; text-transform: uppercase; letter-spacing: 0.08em;">
-                      Enter Ourios Terminal &rarr;
+                      ${c.cta}
                     </a>
                   </td>
                 </tr>
@@ -183,13 +244,13 @@ Access your dashboard: ${dashboardUrl}`;
               <!-- FIRMA -->
               <div style="border-top: 1px solid #e2e8f0; padding-top: 20px;">
                 <p style="margin: 0 0 4px 0; font-size: 14px; color: #334155;">
-                  Best regards,
+                  ${c.regards}
                 </p>
                 <p style="margin: 0 0 4px 0; font-size: 15px; font-weight: 800; color: #07162C;">
-                  The Ourios Analytics Team
+                  ${c.team}
                 </p>
                 <p style="margin: 0; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; color: #2563eb; text-transform: uppercase;">
-                  Data. Insights. Smarter Decisions.
+                  ${c.tagline}
                 </p>
               </div>
             </td>
@@ -210,14 +271,22 @@ Access your dashboard: ${dashboardUrl}`;
 </html>
   `;
 
-  return { html, text };
+  return { subject: c.subject, html, text };
 }
 
 export async function POST(request) {
   try {
-    const { name, email, password } = await request.json();
+    const body = await request.json();
+    const { name, email, password } = body;
 
-    // 1. Validaciones básicas
+    const cookieStore = await cookies();
+    const cookieLang = cookieStore.get("ourios_lang")?.value;
+    const lang = ["en", "es", "fr"].includes(body?.lang)
+      ? body.lang
+      : ["en", "es", "fr"].includes(cookieLang)
+      ? cookieLang
+      : "en";
+
     if (!name || !email || !password) {
       return NextResponse.json(
         { error: "All fields are required." },
@@ -229,7 +298,6 @@ export async function POST(request) {
     const cleanName = String(name).trim();
     const domain = cleanEmail.split("@")[1] || "";
 
-    // 2. Bloqueo de correos temporales / desechables
     if (!domain || DISPOSABLE_DOMAINS.has(domain)) {
       return NextResponse.json(
         { error: "Temporary or disposable email addresses are not allowed. Please use a permanent work or personal email." },
@@ -244,7 +312,6 @@ export async function POST(request) {
       );
     }
 
-    // 3. Comprobar si el correo exacto o su versión canónica (alias + / puntos) ya existe
     const canonicalEmail = getCanonicalEmail(cleanEmail);
     const existingRes = await query(
       "SELECT id, email FROM users WHERE LOWER(email) = $1 LIMIT 1",
@@ -258,7 +325,6 @@ export async function POST(request) {
       );
     }
 
-    // Comprobación adicional de alias de Gmail en BD
     if (canonicalEmail.endsWith("@gmail.com")) {
       const gmailUsers = await query(
         "SELECT email FROM users WHERE LOWER(email) LIKE '%@gmail.com' OR LOWER(email) LIKE '%@googlemail.com'"
@@ -274,7 +340,6 @@ export async function POST(request) {
       }
     }
 
-    // 4. Verificar si esta dirección IP ya ha disfrutado de un Free Trial anteriormente
     const clientIp = getClientIp(request);
     let eligibleForTrial = true;
 
@@ -288,11 +353,9 @@ export async function POST(request) {
       }
     }
 
-    // 5. Hashear la contraseña
     const salt = await bcrypt.genSalt(10);
     const hashedPassword = await bcrypt.hash(password, salt);
 
-    // 6. Insertar nuevo usuario: concede 24h de Free Trial solo si la IP no lo ha usado antes
     const insertUserSql = eligibleForTrial
       ? `
         INSERT INTO users (
@@ -361,15 +424,12 @@ export async function POST(request) {
     ]);
     const newUser = newUserRes.rows[0];
 
-    // 7. Generar sesión automática para ingresar directo al Dashboard
     const sessionToken = crypto.randomBytes(32).toString("hex");
     await query(
       `INSERT INTO sessions (user_id, session_token) VALUES ($1, $2)`,
       [newUser.id, sessionToken]
     );
 
-    // 8. Establecer cookie de sesión (7 días)
-    const cookieStore = await cookies();
     cookieStore.set("session_token", sessionToken, {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
@@ -378,7 +438,6 @@ export async function POST(request) {
       maxAge: 60 * 60 * 24 * 7,
     });
 
-    // 9. Enviar en paralelo: (a) Email de bienvenida al usuario y (b) Notificación interna
     try {
       const trialInfo = eligibleForTrial && newUser.trial_ends_at
         ? `${new Date(newUser.trial_ends_at).toLocaleString("es-ES", { timeZone: "Europe/Madrid" })} (hora Madrid)`
@@ -389,20 +448,21 @@ export async function POST(request) {
       const welcomeContent = buildWelcomeEmail({
         firstName,
         dashboardUrl: `${appUrl}/dashboard`,
+        lang,
       });
 
       const [welcomeRes, adminRes] = await Promise.allSettled([
         resend.emails.send({
           from: "Ourios Analytics <noreply@ouriosanalytics.com>",
           to: [newUser.email],
-          subject: "Welcome to Ourios Analytics!",
+          subject: welcomeContent.subject,
           html: welcomeContent.html,
           text: welcomeContent.text,
         }),
         resend.emails.send({
           from: "Ourios Analytics <noreply@ouriosanalytics.com>",
           to: ["abgrodriguezlpl@gmail.com"],
-          subject: `[Ourios Signup] Nuevo usuario: ${newUser.name}`,
+          subject: `[Ourios Signup] Nuevo usuario: ${newUser.name} (${lang.toUpperCase()})`,
           html: `
             <div style="font-family: Arial, sans-serif; padding: 20px; background-color: #f8fafc; color: #0f172a;">
               <h2 style="color: #2563eb; text-transform: uppercase; font-size: 18px; margin-bottom: 16px;">
@@ -411,6 +471,7 @@ export async function POST(request) {
               <p style="margin: 6px 0;"><strong>ID Usuario:</strong> #${newUser.id}</p>
               <p style="margin: 6px 0;"><strong>Nombre:</strong> ${escapeHtml(newUser.name)}</p>
               <p style="margin: 6px 0;"><strong>Email:</strong> ${escapeHtml(newUser.email)}</p>
+              <p style="margin: 6px 0;"><strong>Idioma elegido:</strong> ${lang.toUpperCase()}</p>
               <p style="margin: 6px 0;"><strong>IP Registro:</strong> ${escapeHtml(clientIp)}</p>
               <p style="margin: 6px 0;"><strong>Fin Free Trial (24h):</strong> ${trialInfo}</p>
               <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 20px 0;" />

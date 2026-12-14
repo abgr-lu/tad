@@ -2,6 +2,7 @@
 "use client";
 import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
+import { useLanguage } from "@/context/LanguageContext";
 
 const Icons = {
   Download: () => (
@@ -22,18 +23,19 @@ const Icons = {
 };
 
 export default function CompaniesDashboard() {
+  const { lang, t } = useLanguage();
+  const E = t.excelPlatform;
+
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(true);
   const [downloadingFile, setDownloadingFile] = useState(null);
   const [activeSector, setActiveSector] = useState("Tankers");
 
-  // Estados para el control de acceso estricto al módulo Excel
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [isAuthorized, setIsAuthorized] = useState(false);
 
   const sectors = ["Tankers", "DB", "Master"];
 
-  // 1. VERIFICACIÓN DE PERMISOS ANTES DE MOSTRAR LA PLATAFORMA
   useEffect(() => {
     const verifyAccess = async () => {
       try {
@@ -42,7 +44,6 @@ export default function CompaniesDashboard() {
         });
         if (res.ok) {
           const authData = await res.json();
-          // Solo autoriza si es Super Admin O si tiene excel_access activo + fecha vigente
           if (authData.super || authData.canAccessExcel) {
             setIsAuthorized(true);
           } else {
@@ -58,10 +59,10 @@ export default function CompaniesDashboard() {
         setCheckingAuth(false);
       }
     };
+
     verifyAccess();
   }, []);
 
-  // 2. CARGA DE DATOS DESDE LA API CON SECTORES (SOLO SI ESTÁ AUTORIZADO)
   const loadCompanies = useCallback(async () => {
     if (!isAuthorized) return;
     setLoading(true);
@@ -87,33 +88,33 @@ export default function CompaniesDashboard() {
     }
   }, [isAuthorized, loadCompanies]);
 
-  // Función auxiliar para formatear la fecha a estilo inglés, sin segundos y sin la "T"
+  const localeMap = { en: "en-US", es: "es-ES", fr: "fr-FR" };
+
   const formatDate = (dateString) => {
     if (!dateString) return "-";
     try {
       const date = new Date(dateString);
       if (isNaN(date.getTime())) return dateString;
-      return new Intl.DateTimeFormat("en-US", {
+      return new Intl.DateTimeFormat(localeMap[lang] || "en-US", {
         month: "short",
         day: "numeric",
         year: "numeric",
         hour: "numeric",
         minute: "numeric",
-        hour12: true,
+        hour12: lang === "en",
       }).format(date);
     } catch (e) {
       return dateString;
     }
   };
 
-  // 3. DESCARGA SEGURA DE ARCHIVOS (BLOB) OPTIMIZADA
   const handleDownload = async (filename) => {
     if (!filename) return;
     try {
       setDownloadingFile(filename);
       const res = await fetch(`/api/download/${encodeURIComponent(filename)}`);
       if (!res.ok) {
-        let errorMessage = "Unable to download file.";
+        let errorMessage = E.errUnable;
         try {
           const errorJson = await res.json();
           errorMessage = errorJson.error || errorMessage;
@@ -122,9 +123,9 @@ export default function CompaniesDashboard() {
           if (errorText) errorMessage = errorText;
         }
         if (res.status === 403) {
-          alert(`⚠️ Access Restricted: ${errorMessage}`);
+          alert(`${E.errRestrictedPrefix} ${errorMessage}`);
         } else if (res.status === 401) {
-          alert("⚠️ Your session has expired. Please sign in again.");
+          alert(E.errSessionExpired);
         } else {
           alert(`Error ${res.status}: ${errorMessage}`);
         }
@@ -147,25 +148,23 @@ export default function CompaniesDashboard() {
       }, 200);
     } catch (error) {
       console.error("Download function error:", error);
-      alert("Connection error during download.");
+      alert(E.errConnection);
     } finally {
       setDownloadingFile(null);
     }
   };
 
-  // PANTALLA DE CARGA MIENTRAS SE VERIFICA LA SUSCRIPCIÓN
   if (checkingAuth) {
     return (
       <div className="min-h-[60vh] flex flex-col items-center justify-center gap-3 text-slate-400 font-sans">
         <span className="inline-block animate-spin rounded-full h-7 w-7 border-2 border-amber-400 border-t-transparent" />
         <span className="text-xs font-mono tracking-widest uppercase">
-          Verifying Excel Platform Access...
+          {E.verifyingAccess}
         </span>
       </div>
     );
   }
 
-  // PANTALLA DE ACCESO RESTRINGIDO SI NO CUMPLE LAS CONDICIONES
   if (!isAuthorized) {
     return (
       <div className="max-w-2xl mx-auto mt-10 relative overflow-hidden rounded-2xl bg-gradient-to-b from-[#0B1E38] to-[#061122] border border-amber-400/30 p-8 sm:p-10 shadow-[0_20px_50px_rgba(2,12,27,0.55)] text-center space-y-5 font-sans">
@@ -174,21 +173,21 @@ export default function CompaniesDashboard() {
           <Icons.Lock />
         </div>
         <h2 className="text-xl sm:text-2xl font-[900] tracking-tight text-white uppercase italic">
-          Access Restricted
+          {E.restrictedTitle}
         </h2>
         <p className="text-xs sm:text-sm text-slate-300 leading-relaxed max-w-md mx-auto">
-          Your current plan does not include active access to the{" "}
+          {E.restrictedBodyBefore}
           <span className="font-bold text-amber-300">
             Excel Financial Modeling Platform
           </span>
-          . Please contact support or upgrade your subscription to unlock institutional Excel models.
+          {E.restrictedBodyAfter}
         </p>
         <div className="pt-2">
           <Link
             href="/dashboard"
             className="inline-flex items-center justify-center bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 hover:from-amber-200 hover:to-amber-400 text-slate-950 font-black text-xs uppercase tracking-widest px-6 py-3 rounded-xl transition-all shadow-[0_6px_20px_rgba(251,191,36,0.3)]"
           >
-            &larr; Back to Dashboard
+            {E.backToDashboard}
           </Link>
         </div>
       </div>
@@ -216,15 +215,11 @@ export default function CompaniesDashboard() {
 
   const readyFilesCount = data.filter((item) => Boolean(item.excel_path)).length;
 
-  // CONTENIDO AUTORIZADO DE LA PLATAFORMA EXCEL
   return (
     <div className="space-y-6 max-w-6xl mx-auto animate-fade-in pb-14 font-sans">
       {/* CABECERA INSTITUTIONAL COMMAND CENTER */}
       <header className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#07162C] via-[#0B2142] to-[#07162C] border border-blue-400/25 p-5 sm:p-6 shadow-[0_16px_40px_rgba(2,12,27,0.5)]">
-        {/* Línea superior luminosa */}
         <div className="absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-amber-400/75 to-transparent pointer-events-none" />
-
-        {/* Cuadrícula técnica sutil */}
         <div
           className="absolute inset-0 opacity-[0.05] pointer-events-none"
           style={{
@@ -233,31 +228,28 @@ export default function CompaniesDashboard() {
             backgroundSize: "32px 32px",
           }}
         />
-
         <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <div className="inline-flex items-center gap-2 mb-1.5">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
               <span className="text-[10px] font-extrabold uppercase tracking-[0.22em] text-blue-300">
-                Institutional Modeling Vault · .XLSX
+                {E.badge}
               </span>
             </div>
-
             <h1 className="text-xl sm:text-2xl md:text-3xl font-[900] tracking-tight text-white uppercase italic">
-              Excel Financial{" "}
+              {E.titleStart}{" "}
               <span className="bg-gradient-to-r from-amber-200 via-amber-400 to-amber-500 bg-clip-text text-transparent">
-                Models
+                {E.titleHighlight}
               </span>
             </h1>
-
             <p className="text-xs text-slate-300/90 mt-1 font-medium">
-              Download fully dynamic institutional Excel valuation models and master fleet dashboards.
+              {E.subtitle}
             </p>
           </div>
 
           <div className="inline-flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-white/[0.04] border border-white/10 text-[11px] font-bold text-slate-200 self-start sm:self-center shrink-0">
             <Icons.Spreadsheet />
-            <span>Institutional Suite Active</span>
+            <span>{E.suiteActive}</span>
           </div>
         </div>
       </header>
@@ -289,7 +281,7 @@ export default function CompaniesDashboard() {
         </div>
 
         <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-white dark:bg-[#0B192E] border border-slate-200 dark:border-blue-400/20 text-[11px] font-semibold text-slate-600 dark:text-slate-300 w-fit">
-          <span>Category:</span>
+          <span>{E.categoryLabel}</span>
           <strong className={sectorAccent.labelColor}>
             {activeSector === "DB" ? "Dry Bulk" : activeSector}
           </strong>
@@ -297,7 +289,7 @@ export default function CompaniesDashboard() {
             <>
               <span className="text-slate-400">•</span>
               <span className="font-mono font-bold text-slate-800 dark:text-white">
-                {readyFilesCount} Ready / {data.length} Total
+                {readyFilesCount} {E.readyLabel} / {data.length} {E.totalLabel}
               </span>
             </>
           )}
@@ -306,19 +298,17 @@ export default function CompaniesDashboard() {
 
       {/* TABLA PRINCIPAL */}
       <div className="relative overflow-hidden bg-white dark:bg-gradient-to-b dark:from-[#0D1D35] dark:to-[#081324] border border-slate-200 dark:border-blue-400/25 rounded-2xl shadow-[0_14px_35px_rgba(2,12,27,0.4)]">
-        {/* Línea superior luminosa según vertical */}
         <div
           className={`absolute inset-x-10 top-0 h-[2px] bg-gradient-to-r from-transparent ${sectorAccent.topBar} to-transparent pointer-events-none`}
         />
-
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left min-w-[720px]">
             <thead>
               <tr className="bg-slate-100 dark:bg-[#050E1C] border-b border-slate-200 dark:border-blue-400/20 text-[10px] sm:text-[11px] font-black tracking-[0.14em] text-slate-500 dark:text-slate-300 uppercase">
-                <th className="py-4 px-6 text-slate-800 dark:text-white">Company / Model Name</th>
-                <th className="py-4 px-6">Ticker / Symbol</th>
-                <th className="py-4 px-6">Last Updated</th>
-                <th className="py-4 px-6 text-right">Workbook File</th>
+                <th className="py-4 px-6 text-slate-800 dark:text-white">{E.colCompany}</th>
+                <th className="py-4 px-6">{E.colTicker}</th>
+                <th className="py-4 px-6">{E.colUpdated}</th>
+                <th className="py-4 px-6 text-right">{E.colFile}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200/80 dark:divide-slate-800/70 text-sm font-medium">
@@ -328,7 +318,6 @@ export default function CompaniesDashboard() {
                     key={company.id}
                     className="group hover:bg-blue-50/60 dark:hover:bg-blue-500/[0.07] transition-colors duration-150"
                   >
-                    {/* NOMBRE DE LA EMPRESA (SOLO TEXTO ESTÁTICO, NO CLICABLE) */}
                     <td className="py-4 px-6">
                       <div className="inline-flex items-center gap-2.5 font-extrabold text-slate-900 dark:text-white tracking-tight">
                         <span
@@ -338,21 +327,18 @@ export default function CompaniesDashboard() {
                       </div>
                     </td>
 
-                    {/* TICKER */}
                     <td className="py-4 px-6 font-mono text-xs">
                       <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-[#050E1D] text-blue-700 dark:text-amber-300 border border-blue-200 dark:border-amber-400/30 font-black tracking-wider">
                         {company.ticket_1 || "-"}
                       </span>
                     </td>
 
-                    {/* FECHA FORMATEADA */}
                     <td className="py-4 px-6 font-mono text-xs">
                       <span className="inline-block px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-white/[0.04] text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-white/10 font-semibold tracking-tight">
                         {formatDate(company.created_at)}
                       </span>
                     </td>
 
-                    {/* BOTÓN DE DESCARGA O ESTADO */}
                     <td className="py-4 px-6 text-right">
                       {company.excel_path ? (
                         <button
@@ -364,18 +350,18 @@ export default function CompaniesDashboard() {
                           {downloadingFile === company.excel_path ? (
                             <>
                               <span className="inline-block animate-spin rounded-full h-3.5 w-3.5 border-2 border-slate-950 border-t-transparent" />
-                              <span>Downloading...</span>
+                              <span>{E.downloadingBtn}</span>
                             </>
                           ) : (
                             <>
                               <Icons.Download />
-                              <span>Download Excel</span>
+                              <span>{E.downloadBtn}</span>
                             </>
                           )}
                         </button>
                       ) : (
                         <span className="inline-block px-3.5 py-1.5 rounded-xl text-[10px] font-black tracking-widest uppercase bg-slate-100 dark:bg-white/[0.04] text-slate-400 dark:text-slate-400 border border-slate-200 dark:border-white/10">
-                          Coming Soon
+                          {E.comingSoonBtn}
                         </span>
                       )}
                     </td>
@@ -388,12 +374,12 @@ export default function CompaniesDashboard() {
                       <div className="flex flex-col items-center gap-2.5">
                         <span className="inline-block animate-spin rounded-full h-6 w-6 border-2 border-amber-400 border-t-transparent" />
                         <span className="text-xs text-slate-500 dark:text-slate-400 font-mono tracking-wider uppercase">
-                          Querying institutional Excel vault...
+                          {E.queryingVault}
                         </span>
                       </div>
                     ) : (
                       <span className="text-xs text-slate-500 dark:text-slate-400 font-mono tracking-wider uppercase">
-                        No records found for {activeSector === "DB" ? "Dry Bulk" : activeSector}.
+                        {E.noRecordsFor} {activeSector === "DB" ? "Dry Bulk" : activeSector}.
                       </span>
                     )}
                   </td>
@@ -406,7 +392,7 @@ export default function CompaniesDashboard() {
 
       {/* PIE DE PÁGINA */}
       <footer className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-500 dark:text-slate-400 tracking-wider uppercase px-1">
-        <span>* Institutional .XLSX Valuation Models · Dynamic Input Scenarios</span>
+        <span>{E.footerNote}</span>
       </footer>
     </div>
   );

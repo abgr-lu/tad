@@ -1,8 +1,8 @@
 // src/app/dashboard/support/page.jsx
 "use client";
 import { useState } from "react";
+import { useLanguage } from "@/context/LanguageContext";
 
-// Iconos SVG profesionales
 const Icons = {
   Support: () => (
     <svg className="w-5 h-5 text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.75}>
@@ -26,32 +26,30 @@ const Icons = {
   ),
 };
 
-const QUICK_TOPICS = [
-  "Valuation Model / TCE Simulator",
-  "Excel Financial Model Download",
-  "Market Data & Company Request",
-  "Subscription & Billing",
-];
-
 export default function SupportPage() {
+  const { t } = useLanguage();
+  const S = t.supportPage;
+
   const [form, setForm] = useState({ subject: "", message: "" });
   const [status, setStatus] = useState({ submitting: false, success: false, error: "" });
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setStatus({ submitting: true, success: false, error: "" });
+
     try {
       const res = await fetch("/api/support", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(form),
       });
+
       if (res.ok) {
         setStatus({ submitting: false, success: true, error: "" });
         setForm({ subject: "", message: "" });
       } else {
         const data = await res.json();
-        throw new Error(data.error || "Failed to dispatch message.");
+        throw new Error(data.error || S.defaultDispatchError);
       }
     } catch (error) {
       setStatus({ submitting: false, success: false, error: error.message });
@@ -62,10 +60,7 @@ export default function SupportPage() {
     <div className="space-y-6 max-w-5xl mx-auto animate-fade-in pb-14 font-sans">
       {/* CABECERA INSTITUTIONAL COMMAND CENTER */}
       <header className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#07162C] via-[#0B2142] to-[#07162C] border border-blue-400/25 p-5 sm:p-6 shadow-[0_16px_40px_rgba(2,12,27,0.5)]">
-        {/* Línea superior luminosa */}
         <div className="absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-amber-400/75 to-transparent pointer-events-none" />
-
-        {/* Cuadrícula técnica sutil */}
         <div
           className="absolute inset-0 opacity-[0.05] pointer-events-none"
           style={{
@@ -74,31 +69,28 @@ export default function SupportPage() {
             backgroundSize: "32px 32px",
           }}
         />
-
         <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <div className="inline-flex items-center gap-2 mb-1.5">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
               <span className="text-[10px] font-extrabold uppercase tracking-[0.22em] text-blue-300">
-                Institutional Support Desk
+                {S.badge}
               </span>
             </div>
-
             <h1 className="text-xl sm:text-2xl md:text-3xl font-[900] tracking-tight text-white uppercase italic">
-              Client Assistance{" "}
+              {S.titleStart}{" "}
               <span className="bg-gradient-to-r from-amber-200 via-amber-400 to-amber-500 bg-clip-text text-transparent">
-                Desk
+                {S.titleHighlight}
               </span>
             </h1>
-
             <p className="mt-1 text-xs text-slate-300/90 font-medium max-w-2xl">
-              Direct communication channel with Ourios institutional engineers and platform administrators.
+              {S.subtitle}
             </p>
           </div>
 
           <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white/[0.04] border border-white/10 text-[11px] font-bold text-slate-200 self-start sm:self-center shrink-0">
             <span className="w-2 h-2 rounded-full bg-emerald-400" />
-            <span>Priority Desk Online</span>
+            <span>{S.deskOnline}</span>
           </div>
         </div>
       </header>
@@ -111,18 +103,16 @@ export default function SupportPage() {
 
           <div className="mb-5 flex items-center justify-between gap-2">
             <h2 className="text-xs font-black tracking-[0.18em] text-slate-900 dark:text-white uppercase flex items-center gap-2.5">
-              <Icons.Support /> Dispatch Support Ticket
+              <Icons.Support /> {S.dispatchTitle}
             </h2>
             <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-400">
-              Direct Queue
+              {S.directQueue}
             </span>
           </div>
 
           {status.success && (
             <div className="mb-6 p-4 bg-emerald-500/15 border border-emerald-400/40 rounded-xl text-xs font-bold text-emerald-700 dark:text-emerald-300 tracking-wide flex items-center justify-between">
-              <span>
-                ✅ Inquiry dispatched successfully. Our team will review your ticket and respond shortly.
-              </span>
+              <span>{S.successBanner}</span>
               <button
                 type="button"
                 onClick={() => setStatus((prev) => ({ ...prev, success: false }))}
@@ -135,7 +125,9 @@ export default function SupportPage() {
 
           {status.error && (
             <div className="mb-6 p-4 bg-rose-500/15 border border-rose-400/40 rounded-xl text-xs font-bold text-rose-700 dark:text-rose-300 tracking-wide flex items-center justify-between">
-              <span>❌ Error: {status.error}</span>
+              <span>
+                {S.errorPrefix} {status.error}
+              </span>
               <button
                 type="button"
                 onClick={() => setStatus((prev) => ({ ...prev, error: "" }))}
@@ -149,10 +141,10 @@ export default function SupportPage() {
           {/* SELECTOR RÁPIDO DE TEMAS */}
           <div className="mb-5">
             <span className="block text-[10px] font-extrabold uppercase tracking-widest text-slate-500 dark:text-slate-400 mb-2">
-              Quick Topic Presets
+              {S.quickTopicsLabel}
             </span>
             <div className="flex flex-wrap gap-2">
-              {QUICK_TOPICS.map((topic) => {
+              {S.topics.map((topic) => {
                 const isSelected = form.subject === topic;
                 return (
                   <button
@@ -175,12 +167,12 @@ export default function SupportPage() {
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
               <label className="block text-[10px] font-extrabold uppercase tracking-widest text-slate-500 dark:text-slate-400 mb-1.5">
-                Inquiry Subject / Topic
+                {S.subjectLabel}
               </label>
               <input
                 type="text"
                 required
-                placeholder="e.g., Valuation Algorithm API Inquiries"
+                placeholder={S.subjectPlaceholder}
                 value={form.subject}
                 onChange={(e) => setForm({ ...form, subject: e.target.value })}
                 className="w-full bg-slate-50 dark:bg-slate-800/90 border border-slate-300 dark:border-blue-400/35 text-slate-900 dark:text-white rounded-xl px-4 py-3 text-xs sm:text-sm font-semibold focus:outline-none focus:border-amber-400 transition-colors placeholder:text-slate-400 dark:placeholder:text-slate-400"
@@ -190,16 +182,16 @@ export default function SupportPage() {
             <div>
               <div className="flex items-center justify-between mb-1.5">
                 <label className="block text-[10px] font-extrabold uppercase tracking-widest text-slate-500 dark:text-slate-400">
-                  Detailed Description
+                  {S.descLabel}
                 </label>
                 <span className="text-[10px] font-mono text-slate-400">
-                  {form.message.length} chars
+                  {form.message.length} {S.charsSuffix}
                 </span>
               </div>
               <textarea
                 required
                 rows={5}
-                placeholder="Provide specific technical parameters, ticker symbol, or system details..."
+                placeholder={S.descPlaceholder}
                 value={form.message}
                 onChange={(e) => setForm({ ...form, message: e.target.value })}
                 className="w-full bg-slate-50 dark:bg-slate-800/90 border border-slate-300 dark:border-blue-400/35 text-slate-900 dark:text-white rounded-xl px-4 py-3 text-xs sm:text-sm font-medium leading-relaxed focus:outline-none focus:border-amber-400 transition-colors placeholder:text-slate-400 dark:placeholder:text-slate-400 resize-none"
@@ -211,7 +203,7 @@ export default function SupportPage() {
               disabled={status.submitting}
               className="w-full mt-2 py-3.5 bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 hover:from-amber-200 hover:to-amber-400 text-slate-950 text-xs font-black tracking-widest uppercase rounded-xl transition-all shadow-[0_6px_20px_rgba(251,191,36,0.3)] hover:shadow-[0_8px_25px_rgba(251,191,36,0.5)] cursor-pointer disabled:opacity-50"
             >
-              {status.submitting ? "Transmitting Data..." : "Submit Support Ticket"}
+              {status.submitting ? S.submittingBtn : S.submitBtn}
             </button>
           </form>
         </div>
@@ -220,13 +212,11 @@ export default function SupportPage() {
         <div className="lg:col-span-5 space-y-5">
           <div className="relative overflow-hidden bg-white dark:bg-gradient-to-b dark:from-[#0E1E36] dark:to-[#091426] border border-slate-200 dark:border-blue-400/20 rounded-2xl p-6 shadow-[0_14px_35px_rgba(2,12,27,0.4)] space-y-4">
             <div className="absolute inset-x-6 top-0 h-[2px] bg-gradient-to-r from-transparent via-blue-400 to-transparent opacity-80" />
-
             <h3 className="text-xs font-black tracking-[0.18em] text-slate-900 dark:text-white uppercase flex items-center gap-2">
-              <Icons.Sparkles /> Institutional SLA &amp; Coverage
+              <Icons.Sparkles /> {S.slaTitle}
             </h3>
-
             <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-              Every ticket goes directly to our maritime equity modeling &amp; engineering team—no automated chatbots or generic call centers.
+              {S.slaIntro}
             </p>
 
             <div className="space-y-3 pt-2">
@@ -236,10 +226,10 @@ export default function SupportPage() {
                 </div>
                 <div>
                   <span className="block text-xs font-extrabold text-slate-900 dark:text-white">
-                    Fast Analyst Turnaround
+                    {S.sla1Title}
                   </span>
                   <span className="block text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                    Typical response within 1 business day for model inquiries, ticker additions, and data reconciliations.
+                    {S.sla1Desc}
                   </span>
                 </div>
               </div>
@@ -250,10 +240,10 @@ export default function SupportPage() {
                 </div>
                 <div>
                   <span className="block text-xs font-extrabold text-slate-900 dark:text-white">
-                    Full Platform Scope
+                    {S.sla2Title}
                   </span>
                   <span className="block text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                    Assistance covering NAV &amp; TCE valuation engines, Excel financial spreadsheets, Vessel Valuations, and Stripe billing.
+                    {S.sla2Desc}
                   </span>
                 </div>
               </div>
@@ -263,12 +253,14 @@ export default function SupportPage() {
           {/* TIP RÁPIDO PARA AGILIZAR EL SOPORTE */}
           <div className="rounded-2xl bg-gradient-to-r from-[#061326] to-[#0B2142] border border-amber-400/25 p-5 shadow-md">
             <span className="block text-[10px] font-black uppercase tracking-[0.2em] text-amber-400 mb-1.5">
-              Pro Tip · Faster Resolution
+              {S.proTipTitle}
             </span>
             <p className="text-xs text-slate-200 leading-relaxed">
-              Include the <strong className="text-white font-mono">Ticker Symbol</strong> (e.g.{" "}
+              {S.proTipBefore}
+              <strong className="text-white font-mono">{S.proTipBold}</strong> (e.g.{" "}
               <span className="text-amber-300 font-mono">DHT</span>,{" "}
-              <span className="text-amber-300 font-mono">HAUTO.OL</span>) and the target quarter if your question refers to a specific fleet or valuation metric.
+              <span className="text-amber-300 font-mono">HAUTO.OL</span>)
+              {S.proTipAfter}
             </p>
           </div>
         </div>

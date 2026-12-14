@@ -1,31 +1,25 @@
+// src/app/components/LogoutButton.jsx
 "use client";
-import { useRouter } from 'next/navigation';
+import { useLanguage } from "@/context/LanguageContext";
 
 export default function LogoutButton() {
-  const router = useRouter();
+  const { t } = useLanguage();
+  const L = t.dashboardLayout;
 
   const handleLogout = async () => {
-    if (confirm("¿Cerrar sesión de administrador?")) {
-      await fetch('/api/auth/signout', { method: 'POST' });
-      window.location.href = '/signin'; // Redirección total para limpiar estados
+    if (confirm(L.confirmLogout)) {
+      await fetch("/api/auth/signout", { method: "POST" });
+      window.location.href = "/signin";
     }
   };
 
   return (
-    <button 
+    <button
+      type="button"
       onClick={handleLogout}
-      style={{
-        width: '100%',
-        padding: '10px',
-        background: '#e74c3c',
-        color: 'white',
-        border: 'none',
-        borderRadius: '4px',
-        cursor: 'pointer',
-        fontWeight: 'bold'
-      }}
+      className="w-full py-2.5 px-4 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold uppercase tracking-wider transition-colors cursor-pointer shadow-sm"
     >
-      Sign out
+      {L.signOut}
     </button>
   );
 }

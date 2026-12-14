@@ -2,6 +2,7 @@
 "use client";
 import React, { useState, useMemo } from "react";
 import Link from "next/link";
+import { useLanguage } from "@/context/LanguageContext";
 
 // Formatea el precio por acción según la moneda de cotización (USD, NOK, EUR, GBP, etc.)
 function formatSharePrice(val, currencyCode = "USD") {
@@ -69,6 +70,8 @@ function getSegmentAccent(segment = "") {
 }
 
 export default function ShippingClientDirectory({ initialCompanies = [] }) {
+  const { t } = useLanguage();
+  const D = t.shippingDirectory;
   const [searchQuery, setSearchQuery] = useState("");
 
   // Extrae los sectores únicos disponibles en la base de datos para crear píldoras de acceso rápido
@@ -111,22 +114,23 @@ export default function ShippingClientDirectory({ initialCompanies = [] }) {
             <div className="flex flex-wrap items-center gap-2 mb-1.5">
               <span className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-[0.2em] text-blue-300">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                Valuation Terminal
+                {D.badge}
               </span>
               <span className="text-slate-600">•</span>
               <span className="text-[11px] font-semibold text-slate-300">
-                Showing <strong className="text-amber-400">{filteredCompanies.length}</strong> of{" "}
-                <strong className="text-white">{initialCompanies.length}</strong> companies
+                {D.showing} <strong className="text-amber-400">{filteredCompanies.length}</strong>{" "}
+                {D.of} <strong className="text-white">{initialCompanies.length}</strong>{" "}
+                {D.companies}
               </span>
             </div>
             <h1 className="text-xl sm:text-2xl md:text-3xl font-[900] tracking-tight text-white uppercase italic leading-tight">
-              Shipping Companies{" "}
+              {D.titleStart}{" "}
               <span className="bg-gradient-to-r from-amber-200 via-amber-400 to-amber-500 bg-clip-text text-transparent">
-                Directory
+                {D.titleHighlight}
               </span>
             </h1>
             <p className="text-xs text-slate-300/90 mt-1 font-medium max-w-2xl">
-              Select a listed shipping company to access its financial valuation model, fleet TCE simulator, and NTM multiples.
+              {D.subtitle}
             </p>
           </div>
 
@@ -150,14 +154,14 @@ export default function ShippingClientDirectory({ initialCompanies = [] }) {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search ticker, name, sector or currency..."
+                placeholder={D.searchPlaceholder}
                 className="w-full bg-slate-800/90 hover:bg-slate-800 focus:bg-slate-800 border border-blue-400/45 focus:border-amber-400 rounded-xl pl-10 pr-9 py-2.5 text-xs sm:text-sm font-medium text-white placeholder-slate-300 focus:outline-none focus:ring-2 focus:ring-amber-400/25 transition-all shadow-md"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery("")}
-                  title="Clear search"
+                  title={D.clearSearchTitle}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-300 hover:text-amber-300 transition-colors cursor-pointer"
                 >
                   ✕
@@ -167,7 +171,7 @@ export default function ShippingClientDirectory({ initialCompanies = [] }) {
           </div>
         </div>
 
-        {/* BARRA DE BOTONES POR SECTOR ADAPTABLE */}
+        {/* BARRA DE BOTONES POR SECTOR ADAPTABLE (Sectores en inglés técnico intacto) */}
         {availableSegments.length > 0 && (
           <div className="relative z-10 mt-4 pt-3.5 border-t border-white/10 flex flex-wrap items-center gap-2">
             <button
@@ -179,7 +183,7 @@ export default function ShippingClientDirectory({ initialCompanies = [] }) {
                   : "bg-slate-800/80 text-slate-200 border border-white/15 hover:border-amber-400/50 hover:text-white"
               }`}
             >
-              All ({initialCompanies.length})
+              {D.allFilter} ({initialCompanies.length})
             </button>
             {availableSegments.map((seg) => {
               const isActive = searchQuery.trim().toLowerCase() === seg.toLowerCase();
@@ -187,7 +191,6 @@ export default function ShippingClientDirectory({ initialCompanies = [] }) {
                 <button
                   key={seg}
                   type="button"
-                  translate="no"
                   onClick={() => setSearchQuery(isActive ? "" : seg)}
                   className={`px-3 py-1 rounded-full text-[11px] font-bold tracking-wide transition-all cursor-pointer ${
                     isActive
@@ -207,8 +210,8 @@ export default function ShippingClientDirectory({ initialCompanies = [] }) {
       {filteredCompanies.length === 0 ? (
         <div className="bg-white dark:bg-[#0B192E] border border-slate-200 dark:border-blue-500/20 rounded-2xl p-12 text-center shadow-lg">
           <p className="text-slate-600 dark:text-slate-300 text-sm font-medium">
-            No shipping companies match your search &quot;
-            <span translate="no" className="text-amber-500 dark:text-amber-400 font-bold">
+            {D.noResultsStart} &quot;
+            <span className="text-amber-500 dark:text-amber-400 font-bold">
               {searchQuery}
             </span>
             &quot;.
@@ -218,7 +221,7 @@ export default function ShippingClientDirectory({ initialCompanies = [] }) {
             onClick={() => setSearchQuery("")}
             className="mt-4 px-4 py-2 rounded-xl bg-amber-400 text-slate-950 text-xs font-extrabold uppercase tracking-wider hover:bg-amber-300 transition-colors cursor-pointer"
           >
-            Reset Filter
+            {D.resetFilter}
           </button>
         </div>
       ) : (
@@ -242,17 +245,13 @@ export default function ShippingClientDirectory({ initialCompanies = [] }) {
 
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-3.5">
-                    <span
-                      translate="no"
-                      className="inline-flex items-center gap-1.5 text-xs font-black tracking-wider uppercase px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-[#050E1D] text-blue-700 dark:text-amber-300 border border-blue-200 dark:border-amber-400/30 font-mono shadow-inner shrink-0"
-                    >
+                    <span className="inline-flex items-center gap-1.5 text-xs font-black tracking-wider uppercase px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-[#050E1D] text-blue-700 dark:text-amber-300 border border-blue-200 dark:border-amber-400/30 font-mono shadow-inner shrink-0">
                       <span className={`w-1.5 h-1.5 rounded-full ${accent.dot}`} />
                       {tickerUpper}
                     </span>
 
                     {company.segment && (
                       <span
-                        translate="no"
                         className={`text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full border shrink-0 ${accent.badge}`}
                       >
                         {company.segment}
@@ -260,11 +259,8 @@ export default function ShippingClientDirectory({ initialCompanies = [] }) {
                     )}
                   </div>
 
-                  {/* translate="no" evita que Chrome traduzca nombres de navieras (ej. Frontline, Golden Ocean, Star Bulk...) */}
-                  <h2
-                    translate="no"
-                    className="text-base sm:text-[17px] font-extrabold text-slate-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-amber-300 transition-colors tracking-tight line-clamp-2 leading-snug"
-                  >
+                  {/* Nombre propio de la naviera intacto */}
+                  <h2 className="text-base sm:text-[17px] font-extrabold text-slate-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-amber-300 transition-colors tracking-tight line-clamp-2 leading-snug">
                     {displayName}
                   </h2>
                 </div>
@@ -273,18 +269,15 @@ export default function ShippingClientDirectory({ initialCompanies = [] }) {
                 <div className="pt-4 mt-6 border-t border-slate-100 dark:border-white/10 flex items-center justify-between gap-2">
                   <div className="px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-white/[0.03] border border-slate-200/70 dark:border-white/5 shrink-0">
                     <span className="block text-[9px] uppercase font-bold tracking-wider text-slate-500 dark:text-slate-400">
-                      Share Price
+                      {D.sharePrice}
                     </span>
-                    <span
-                      translate="no"
-                      className="text-sm font-black font-mono text-slate-900 dark:text-white tabular-nums"
-                    >
+                    <span className="text-sm font-black font-mono text-slate-900 dark:text-white tabular-nums">
                       {formatSharePrice(company.share_price, stockCurrency)}
                     </span>
                   </div>
 
                   <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50 dark:bg-blue-500/10 group-hover:bg-amber-400 text-blue-600 dark:text-blue-300 group-hover:text-slate-950 font-extrabold text-xs transition-all duration-200 shrink-0 whitespace-nowrap">
-                    <span>Open Model</span>
+                    <span>{D.openModel}</span>
                     <span className="transition-transform duration-200 group-hover:translate-x-0.5">
                       &rarr;
                     </span>

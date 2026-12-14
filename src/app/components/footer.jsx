@@ -1,6 +1,8 @@
-import Link from 'next/link';
+// src/app/components/footer.jsx
+"use client";
+import Link from "next/link";
+import { useLanguage } from "@/context/LanguageContext";
 
-// Iconos SVG oficiales vectorizados para las redes sociales
 const SocialIcons = {
   X: () => (
     <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24" aria-hidden="true">
@@ -20,71 +22,65 @@ const SocialIcons = {
 };
 
 export default function Footer() {
+  const { t } = useLanguage();
+  const F = t.footer;
   const currentYear = new Date().getFullYear();
 
   return (
     <footer className="w-full border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0F19] transition-colors py-12">
       <div className="max-w-6xl mx-auto px-6 flex flex-col md:flex-row items-center justify-between gap-6">
-        
         {/* BLOQUE IZQUIERDO: MARCA Y DERECHOS */}
         <div className="flex flex-col items-center md:items-start text-center md:text-left gap-1">
           <span className="text-sm font-black tracking-tighter uppercase italic text-slate-900 dark:text-white">
             Ourios Analytics
           </span>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            © {currentYear} Ourios Analytics. All rights reserved.
+            © {currentYear} Ourios Analytics. {F.rights}
           </p>
         </div>
 
         {/* BLOQUE CENTRAL: ENLACE LEGAL */}
-        <div className="flex items-center gap-6">
+        <div className="flex items-center gap-6 text-center">
           <Link
             href="/legal"
             className="text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors uppercase tracking-wider"
           >
-            Legal Information, Terms & Privacy
+            {F.legal}
           </Link>
         </div>
 
         {/* BLOQUE DERECHO: REDES SOCIALES */}
-        
         <div className="flex items-center gap-3">
-          {/* Botón YouTube */}
           <a
-            href="https://www.youtube.com/@ouriosanalytics" // Sustituye con tu canal real de YouTube
+            href="https://www.youtube.com/@ouriosanalytics"
             target="_blank"
             rel="noopener noreferrer"
-            aria-label="Subscribe on YouTube"
+            aria-label={F.youtubeAria}
             className="w-9 h-9 flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:text-red-600 dark:hover:text-red-500 hover:border-red-300 dark:hover:border-red-900/50 transition-all bg-slate-50 dark:bg-slate-900/50"
           >
             <SocialIcons.YouTube />
           </a>
-          
-          {/* Botón X */}
+
           <a
-            href="https://x.com/ouriosanalytics" // Sustituye con tu perfil real de X cuando lo tengas
+            href="https://x.com/ouriosanalytics"
             target="_blank"
             rel="noopener noreferrer"
-            aria-label="Follow us on X"
+            aria-label={F.xAria}
             className="w-9 h-9 flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:border-slate-400 dark:hover:border-slate-600 transition-all bg-slate-50 dark:bg-slate-900/50"
           >
             <SocialIcons.X />
           </a>
 
-          {/* Botón TikTok */}
           <a
-            href="https://www.tiktok.com/@ourios.analytics" // Sustituye con tu perfil real de TikTok
+            href="https://www.tiktok.com/@ourios.analytics"
             target="_blank"
             rel="noopener noreferrer"
-            aria-label="Follow us on TikTok"
+            aria-label={F.tiktokAria}
             className="w-9 h-9 flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:border-slate-400 dark:hover:border-slate-600 transition-all bg-slate-50 dark:bg-slate-900/50"
           >
             <SocialIcons.TikTok />
           </a>
-
-          
         </div>
-
       </div>
     </footer>
   );

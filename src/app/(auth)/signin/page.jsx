@@ -4,6 +4,8 @@ import { useState, useEffect, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
+import LanguageSelector from "@/app/components/LanguageSelector";
+import { useLanguage } from "@/context/LanguageContext";
 
 function EyeIcon({ open }) {
   if (open) {
@@ -18,7 +20,6 @@ function EyeIcon({ open }) {
       </svg>
     );
   }
-
   return (
     <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
       <path
@@ -31,6 +32,9 @@ function EyeIcon({ open }) {
 }
 
 function SignInForm() {
+  const { t } = useLanguage();
+  const S = t.signin;
+
   const [form, setForm] = useState({ email: "", password: "" });
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
@@ -41,11 +45,13 @@ function SignInForm() {
   useEffect(() => {
     const errorParam = searchParams.get("error");
     if (errorParam === "subscription_expired") {
-      setInfoMessage("⚠️ Your subscription period has expired. Please sign in to renew your operational access.");
+      setInfoMessage(S.expiredMsg);
     } else if (errorParam === "auth_required") {
-      setInfoMessage("🔐 Authentication required. Please sign in to access the secure terminal.");
+      setInfoMessage(S.authRequiredMsg);
+    } else {
+      setInfoMessage("");
     }
-  }, [searchParams]);
+  }, [searchParams, S.expiredMsg, S.authRequiredMsg]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -62,12 +68,17 @@ function SignInForm() {
       window.location.href = data.redirectTo;
     } else {
       const errorData = await res.json();
-      setError(errorData.error || "Authentication rejected. Verify credentials.");
+      setError(errorData.error || S.defaultError);
     }
   };
 
   return (
-    <div className="relative z-10 w-full max-w-md mx-4 bg-white/5 backdrop-blur-2xl border border-white/10 rounded-[40px] p-10 shadow-2xl shadow-black/50 animate-fade-in">
+    <div className="relative z-10 w-full max-w-md mx-4 bg-white/5 backdrop-blur-2xl border border-white/10 rounded-[32px] sm:rounded-[40px] p-7 sm:p-10 shadow-2xl shadow-black/50 animate-fade-in">
+      {/* SELECTOR DE IDIOMA EN LA PARTE SUPERIOR */}
+      <div className="flex justify-end mb-4">
+        <LanguageSelector variant="dark" />
+      </div>
+
       {/* ENCABEZADO CORPORATIVO OURIOS */}
       <div className="text-center mb-8">
         <div className="mb-2">
@@ -75,7 +86,7 @@ function SignInForm() {
             <Link
               href="/"
               className="inline-block transition-transform duration-200 hover:scale-[1.02] cursor-pointer"
-              title="Volver a la página de inicio"
+              title={S.logoTitle}
             >
               <Image
                 src="/logo.png"
@@ -105,12 +116,12 @@ function SignInForm() {
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
           <label className="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1.5">
-            Email Address
+            {S.emailLabel}
           </label>
           <input
             type="email"
             required
-            placeholder="name@company.com"
+            placeholder={S.emailPlaceholder}
             value={form.email}
             onChange={(e) => setForm({ ...form, email: e.target.value })}
             className="w-full bg-slate-950/60 border border-white/10 text-white placeholder-slate-500 rounded-xl px-4 py-3 text-sm font-normal focus:outline-none focus:border-blue-500 transition-colors"
@@ -118,15 +129,15 @@ function SignInForm() {
         </div>
 
         <div>
-          <div className="flex justify-between items-center mb-1.5">
+          <div className="flex justify-between items-center gap-2 mb-1.5">
             <label className="block text-[10px] font-black uppercase tracking-wider text-slate-400">
-              Access Password
+              {S.passwordLabel}
             </label>
             <Link
               href="/forgot-password"
-              className="text-[10px] font-bold text-blue-400 hover:text-blue-300 transition-colors"
+              className="text-[10px] font-bold text-blue-400 hover:text-blue-300 transition-colors text-right"
             >
-              Forgot password?
+              {S.forgotPassword}
             </Link>
           </div>
 
@@ -142,7 +153,7 @@ function SignInForm() {
             <button
               type="button"
               onClick={() => setShowPassword((prev) => !prev)}
-              aria-label={showPassword ? "Hide password" : "Show password"}
+              aria-label={showPassword ? S.hidePassword : S.showPassword}
               className="absolute inset-y-0 right-0 px-3.5 flex items-center text-slate-400 hover:text-blue-400 transition-colors cursor-pointer"
             >
               <EyeIcon open={showPassword} />
@@ -154,7 +165,7 @@ function SignInForm() {
           type="submit"
           className="w-full mt-6 py-4 bg-blue-600 hover:bg-blue-500 text-white text-xs font-black tracking-widest uppercase rounded-xl transition-all shadow-xl shadow-blue-600/10 active:scale-[0.98] cursor-pointer"
         >
-          Sign in
+          {S.submitBtn}
         </button>
       </form>
 
@@ -164,9 +175,20 @@ function SignInForm() {
           onClick={() => router.push("/")}
           className="text-[10px] font-black tracking-wider text-slate-500 hover:text-white uppercase transition-colors cursor-pointer"
         >
-          ← Return to Landing Page
+          {S.returnLanding}
         </button>
       </div>
+    </div>
+  );
+}
+
+function SignInFallback() {
+  const { t } = useLanguage();
+  return (
+    <div className="relative z-10 w-full max-w-md mx-4 bg-white/5 backdrop-blur-2xl border border-white/10 rounded-[40px] p-10 flex justify-center items-center h-[400px]">
+      <span className="text-blue-400 text-sm font-bold animate-pulse uppercase tracking-widest">
+        {t.signin.loadingText}
+      </span>
     </div>
   );
 }
@@ -180,16 +202,7 @@ export default function SignIn() {
       >
         <div className="absolute inset-0 bg-black/60 backdrop-blur-md" />
       </div>
-
-      <Suspense
-        fallback={
-          <div className="relative z-10 w-full max-w-md mx-4 bg-white/5 backdrop-blur-2xl border border-white/10 rounded-[40px] p-10 flex justify-center items-center h-[400px]">
-            <span className="text-blue-400 text-sm font-bold animate-pulse uppercase tracking-widest">
-              Loading secure terminal...
-            </span>
-          </div>
-        }
-      >
+      <Suspense fallback={<SignInFallback />}>
         <SignInForm />
       </Suspense>
     </main>

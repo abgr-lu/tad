@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import LogoutButton from "@/app/components/LogoutButton";
+import LanguageSelector from "@/app/components/LanguageSelector";
+import { useLanguage } from "@/context/LanguageContext";
 import { usePathname, useRouter } from "next/navigation";
 
 const Icons = {
@@ -68,7 +70,7 @@ const Icons = {
   ),
 };
 
-function ThemeToggle({ isDark, toggleTheme }) {
+function ThemeToggle({ isDark, toggleTheme, lightLabel, darkLabel }) {
   return (
     <button
       type="button"
@@ -77,11 +79,11 @@ function ThemeToggle({ isDark, toggleTheme }) {
     >
       <span className={isDark ? "inline-flex items-center gap-2" : "hidden"}>
         <Icons.Sun />
-        <span>Light Mode</span>
+        <span>{lightLabel}</span>
       </span>
       <span className={!isDark ? "inline-flex items-center gap-2" : "hidden"}>
         <Icons.Moon />
-        <span>Dark Mode</span>
+        <span>{darkLabel}</span>
       </span>
     </button>
   );
@@ -90,6 +92,9 @@ function ThemeToggle({ isDark, toggleTheme }) {
 export default function DashboardLayout({ children }) {
   const router = useRouter();
   const pathname = usePathname();
+  const { t } = useLanguage();
+  const L = t.dashboardLayout;
+
   const [user, setUser] = useState(null);
   const [permissions, setPermissions] = useState(null);
   const [isDark, setIsDark] = useState(true);
@@ -145,15 +150,12 @@ export default function DashboardLayout({ children }) {
   const handleLinkClick = (e, link) => {
     if (link.comingSoon) {
       e.preventDefault();
-      alert(
-        link.comingSoonMessage ||
-          "Module in development.\n\nThis module will be available very soon."
-      );
+      alert(link.comingSoonMessage || L.comingSoonAlert);
       return;
     }
     if (!link.hasAccess) {
       e.preventDefault();
-      alert("Access Restricted.\n\nPlease select a subscription plan from the Hub to unlock this module.");
+      alert(L.restrictedAlert);
       if (pathname !== "/dashboard") {
         router.push("/dashboard");
       }
@@ -161,31 +163,28 @@ export default function DashboardLayout({ children }) {
   };
 
   const sidebarLinks = [
-    { name: "Overview", href: "/dashboard", icon: <Icons.Overview />, hasAccess: true },
+    { name: L.overview, href: "/dashboard", icon: <Icons.Overview />, hasAccess: true },
     {
       name: "Shipping Module",
       href: "/dashboard/shipping",
       icon: <Icons.Ship />,
       hasAccess: permissions?.hasShipping,
-      noTranslate: true,
     },
     {
       name: "Excel Platform",
       href: "/dashboard/companies",
       icon: <Icons.Excel />,
       hasAccess: permissions?.hasExcel,
-      noTranslate: true,
     },
     {
       name: "Mining Module",
       href: "/dashboard/mining",
       icon: <Icons.Pickaxe />,
       comingSoon: true,
-      noTranslate: true,
-      comingSoonMessage: "Module in development.\n\nThe Mining Companies Module will be available very soon.",
+      comingSoonMessage: L.comingSoonAlert,
     },
-    { name: "My Profile", href: "/dashboard/profile", icon: <Icons.Profile />, hasAccess: true },
-    { name: "Support", href: "/dashboard/support", icon: <Icons.Support />, hasAccess: true },
+    { name: L.myProfile, href: "/dashboard/profile", icon: <Icons.Profile />, hasAccess: true },
+    { name: L.support, href: "/dashboard/support", icon: <Icons.Support />, hasAccess: true },
   ];
 
   return (
@@ -204,11 +203,9 @@ export default function DashboardLayout({ children }) {
           isMobileMenuOpen ? "translate-x-0" : "-translate-x-full"
         } md:translate-x-0`}
       >
-        {/* Línea luminosa superior */}
         <div className="absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-amber-400/70 to-transparent pointer-events-none" />
 
         <div className="flex flex-col flex-1 overflow-hidden">
-          {/* Logo integrado limpiamente con el fondo */}
           <div className="border-b border-slate-200 dark:border-white/10 pb-5 mb-5 flex justify-between items-center">
             <Link href="/dashboard" className="flex items-center">
               <Image
@@ -231,10 +228,9 @@ export default function DashboardLayout({ children }) {
           </div>
 
           <span className="px-3 mb-2 text-[9px] font-black uppercase tracking-[0.22em] text-slate-500 dark:text-blue-300/60">
-            Terminal Navigation
+            {L.navHeader}
           </span>
 
-          {/* Lista de enlaces */}
           <ul className="space-y-1.5 flex-1 overflow-y-auto pr-1">
             {sidebarLinks.map((link) => {
               const isActive =
@@ -252,7 +248,6 @@ export default function DashboardLayout({ children }) {
                         : "text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.05] hover:text-blue-600 dark:hover:text-amber-300"
                     }`}
                   >
-                    {/* Indicador lateral ámbar cuando está activo */}
                     {isActive && (
                       <span className="absolute left-0 inset-y-2 w-1 rounded-r-full bg-amber-300" />
                     )}
@@ -266,16 +261,11 @@ export default function DashboardLayout({ children }) {
                       >
                         {link.icon}
                       </span>
-                      <span
-                        translate={link.noTranslate ? "no" : undefined}
-                        className="tracking-tight truncate"
-                      >
-                        {link.name}
-                      </span>
+                      <span className="tracking-tight truncate">{link.name}</span>
                     </div>
                     {link.comingSoon ? (
                       <span className="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-amber-400/15 text-amber-700 dark:text-amber-300 border border-amber-400/30 shrink-0">
-                        Soon
+                        {L.soonBadge}
                       </span>
                     ) : (
                       link.hasAccess === false && <Icons.Lock />
@@ -287,11 +277,19 @@ export default function DashboardLayout({ children }) {
           </ul>
         </div>
 
-        {/* BLOQUE INFERIOR: TEMA, PERFIL Y BOTÓN DE SIGN OUT */}
+        {/* BLOQUE INFERIOR: IDIOMA, TEMA, PERFIL Y SIGN OUT */}
         <div className="border-t border-slate-200 dark:border-white/10 pt-4 mt-4 flex flex-col items-center gap-3">
-          <ThemeToggle isDark={isDark} toggleTheme={toggleTheme} />
+          <div className="w-full flex justify-center">
+            <LanguageSelector variant="light" />
+          </div>
 
-          {/* Tarjeta de usuario institucional */}
+          <ThemeToggle
+            isDark={isDark}
+            toggleTheme={toggleTheme}
+            lightLabel={L.lightMode}
+            darkLabel={L.darkMode}
+          />
+
           <div className="flex items-center gap-3 w-full bg-slate-50 dark:bg-white/[0.04] p-2.5 rounded-xl border border-slate-200 dark:border-blue-400/20 shadow-inner">
             <div className="w-9 h-9 rounded-lg bg-gradient-to-br from-blue-600 to-indigo-700 text-white border border-amber-400/30 flex items-center justify-center text-sm font-black overflow-hidden shrink-0 shadow-sm">
               {user?.image ? (
@@ -301,19 +299,18 @@ export default function DashboardLayout({ children }) {
               )}
             </div>
             <div className="min-w-0 flex-1">
-              <div translate="no" className="text-xs font-extrabold text-slate-900 dark:text-white tracking-tight truncate">
-                {user?.name || "Loading..."}
+              <div className="text-xs font-extrabold text-slate-900 dark:text-white tracking-tight truncate">
+                {user?.name || L.loadingUser}
               </div>
               <div className="flex items-center gap-1.5 mt-0.5">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
                 <span className="text-[9px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  Active Session
+                  {L.activeSession}
                 </span>
               </div>
             </div>
           </div>
 
-          {/* BOTÓN SIGN OUT */}
           <div className="w-full">
             <LogoutButton />
           </div>
@@ -322,9 +319,9 @@ export default function DashboardLayout({ children }) {
 
       {/* CONTENIDO PRINCIPAL */}
       <main className="flex-1 min-w-0 transition-all duration-200 md:ml-64 min-h-screen relative bg-[#F8FAFC] dark:bg-[#050D1A]">
-        {/* BARRA SUPERIOR MÓVIL CON LOGOTIPO ADAPTATIVO */}
-        <div className="md:hidden flex items-center justify-between p-4 bg-white dark:bg-[#07162C] border-b border-slate-200 dark:border-blue-400/20 shadow-sm sticky top-0 z-30">
-          <Link href="/dashboard" className="flex items-center">
+        {/* BARRA SUPERIOR MÓVIL CON LOGOTIPO Y BANDERITAS */}
+        <div className="md:hidden flex items-center justify-between gap-2 p-3.5 sm:p-4 bg-white dark:bg-[#07162C] border-b border-slate-200 dark:border-blue-400/20 shadow-sm sticky top-0 z-30">
+          <Link href="/dashboard" className="flex items-center shrink-0">
             <Image
               src="/logo.png"
               alt="Ourios Analytics Logo"
@@ -332,16 +329,20 @@ export default function DashboardLayout({ children }) {
               height={48}
               priority
               style={{ width: "auto" }}
-              className="h-8 object-contain invert hue-rotate-180 dark:invert-0 dark:hue-rotate-0"
+              className="h-7 sm:h-8 object-contain invert hue-rotate-180 dark:invert-0 dark:hue-rotate-0"
             />
           </Link>
-          <button
-            type="button"
-            className="text-slate-600 hover:text-slate-900 dark:text-slate-200 dark:hover:text-amber-400 p-2 rounded-lg bg-slate-100 dark:bg-white/[0.05] cursor-pointer transition-colors"
-            onClick={() => setIsMobileMenuOpen(true)}
-          >
-            <Icons.Menu />
-          </button>
+
+          <div className="flex items-center gap-2">
+            <LanguageSelector variant="light" />
+            <button
+              type="button"
+              className="text-slate-600 hover:text-slate-900 dark:text-slate-200 dark:hover:text-amber-400 p-2 rounded-lg bg-slate-100 dark:bg-white/[0.05] cursor-pointer transition-colors"
+              onClick={() => setIsMobileMenuOpen(true)}
+            >
+              <Icons.Menu />
+            </button>
+          </div>
         </div>
 
         <div className="p-4 sm:p-8 lg:p-10 max-w-7xl mx-auto">
