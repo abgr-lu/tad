@@ -34,16 +34,41 @@ export default async function ShippingDirectoryPage() {
   }
 
   let companies = [];
+  let initialAlerts = {};
+
   try {
-    const res = await query(
-      `SELECT ticker, name, COALESCE(NULLIF(TRIM(currency), ''), 'USD') AS currency, segment, share_price 
-       FROM shipping_company_financials 
-       ORDER BY name ASC`
-    );
-    companies = res.rows || [];
+    const [compRes, alertsRes] = await Promise.all([
+      query(
+        `SELECT ticker, name,
+                COALESCE(NULLIF(TRIM(currency), ''), 'USD') AS currency,
+                segment, share_price,
+                (sec_cik IS NOT NULL AND TRIM(sec_cik) <> '') AS has_sec_alerts
+         FROM shipping_company_financials
+         ORDER BY name ASC`
+      ),
+      query(
+        `SELECT UPPER(TRIM(ticker)) AS ticker, only_important
+         FROM user_company_alerts
+         WHERE user_id = $1`,
+        [user.id]
+      ),
+    ]);
+
+    companies = compRes.rows || [];
+    for (const row of alertsRes.rows || []) {
+      initialAlerts[row.ticker] = {
+        subscribed: true,
+        onlyImportant: Boolean(row.only_important),
+      };
+    }
   } catch (error) {
     console.error("Error al leer shipping_company_financials en servidor:", error);
   }
 
-  return <ShippingClientDirectory initialCompanies={companies} />;
+  return (
+    <ShippingClientDirectory
+      initialCompanies={companies}
+      initialAlerts={initialAlerts}
+    />
+  );
 }
