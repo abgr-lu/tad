@@ -269,7 +269,7 @@ export default function LandingPage() {
                     <div className="text-right shrink-0">
                       <div className="text-sm font-black text-amber-400">0.78x</div>
                       <div className="text-[10px] text-emerald-400 font-semibold">
-                        {L.terminalDiscount}
+                        
                       </div>
                     </div>
                   </div>
@@ -286,7 +286,7 @@ export default function LandingPage() {
                     <div className="text-right shrink-0">
                       <div className="text-sm font-black text-blue-300">3.4x</div>
                       <div className="text-[10px] text-slate-300 font-semibold">
-                        {L.terminalNetDebt}
+                        
                       </div>
                     </div>
                   </div>
@@ -303,7 +303,7 @@ export default function LandingPage() {
                     <div className="text-right shrink-0">
                       <div className="text-sm font-black text-emerald-400">14.6%</div>
                       <div className="text-[10px] text-amber-300 font-semibold">
-                        {L.terminalSlider}
+                        
                       </div>
                     </div>
                   </div>
