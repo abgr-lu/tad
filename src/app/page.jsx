@@ -260,7 +260,7 @@ export default function LandingPage() {
                   <div className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-white/[0.03] border border-white/5 hover:border-blue-400/30 transition-colors">
                     <div className="min-w-0">
                       <div className="text-[11px] text-slate-400 font-semibold truncate">
-                        {L.terminalFleetNav}
+                        
                       </div>
                       <div className="text-sm font-extrabold text-white">
                         P / NAV Multiple
@@ -277,7 +277,7 @@ export default function LandingPage() {
                   <div className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-white/[0.03] border border-white/5 hover:border-blue-400/30 transition-colors">
                     <div className="min-w-0">
                       <div className="text-[11px] text-slate-400 font-semibold truncate">
-                        {L.terminalForwardCash}
+                      
                       </div>
                       <div className="text-sm font-extrabold text-white">
                         Adjusted EV / EBITDA
@@ -294,7 +294,7 @@ export default function LandingPage() {
                   <div className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-white/[0.03] border border-white/5 hover:border-blue-400/30 transition-colors">
                     <div className="min-w-0">
                       <div className="text-[11px] text-slate-400 font-semibold truncate">
-                        {L.terminalReturn}
+                       
                       </div>
                       <div className="text-sm font-extrabold text-white">
                         Projected Dividend Yield
