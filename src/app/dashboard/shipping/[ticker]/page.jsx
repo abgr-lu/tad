@@ -773,7 +773,7 @@ export default function ShippingCompanyDetailPage() {
                 </button>
 
                 {alertMenuOpen && (
-                  <div className="absolute right-0 mt-2 w-72 rounded-2xl bg-[#09182E] border border-blue-400/35 shadow-[0_20px_50px_rgba(2,12,27,0.85)] p-4 z-50 space-y-3">
+                  <div className="absolute left-0 sm:left-auto sm:right-0 mt-2 w-[min(19rem,calc(100vw-2.5rem))] sm:w-72 rounded-2xl bg-[#09182E] border border-blue-400/35 shadow-[0_20px_50px_rgba(2,12,27,0.85)] p-4 z-50 space-y-3">
                     <div className="flex items-center justify-between border-b border-white/10 pb-2">
                       <span className="text-[11px] font-black uppercase tracking-wider text-white">
                         {isEs ? `Alertas Email · ${company.ticker}` : `Email Alerts · ${company.ticker}`}
