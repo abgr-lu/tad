@@ -1,6 +1,6 @@
 // src/app/dashboard/shipping/[ticker]/page.jsx
 "use client";
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import { useLanguage } from "@/context/LanguageContext";
@@ -70,7 +70,6 @@ function getSliderConfig(vessel, companySegment = "") {
       maxLabel: "$6,000",
     };
   }
-
   const normalizedType = String(vessel.type || "").toLowerCase();
   const normalizedSegment = String(companySegment || "").toLowerCase();
   const isOffshoreOrHighRate =
@@ -125,16 +124,41 @@ const NAV_SENSITIVITY_SHOCKS = [
 export default function ShippingCompanyDetailPage() {
   const params = useParams();
   const tickerParam = params?.ticker ? String(params.ticker).toUpperCase() : "";
-  const { t } = useLanguage();
+  const { lang, t } = useLanguage();
   const S = t.shippingDetail;
+  const isEs = lang === "es";
 
   const [company, setCompany] = useState(null);
   const [loadingDb, setLoadingDb] = useState(true);
   const [notFound, setNotFound] = useState(false);
-
   const [tceByQuarter, setTceByQuarter] = useState({});
   const [activeSimulatorQuarter, setActiveSimulatorQuarter] = useState("");
   const [mobileTableQuarter, setMobileTableQuarter] = useState("");
+
+  // Estados para Informes SEC EDGAR y Alertas por Email
+  const [filings, setFilings] = useState([]);
+  const [hasSecCoverage, setHasSecCoverage] = useState(false);
+  const [loadingFilings, setLoadingFilings] = useState(true);
+  const [filingsFilter, setFilingsFilter] = useState("important"); // "important" | "all"
+  const [alertState, setAlertState] = useState({
+    authenticated: false,
+    subscribed: false,
+    onlyImportant: true,
+  });
+  const [alertMenuOpen, setAlertMenuOpen] = useState(false);
+  const [savingAlert, setSavingAlert] = useState(false);
+  const [alertFeedback, setAlertFeedback] = useState("");
+  const alertMenuRef = useRef(null);
+
+  useEffect(() => {
+    const handleOutside = (e) => {
+      if (alertMenuRef.current && !alertMenuRef.current.contains(e.target)) {
+        setAlertMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutside);
+    return () => document.removeEventListener("mousedown", handleOutside);
+  }, []);
 
   useEffect(() => {
     if (!tickerParam) return;
@@ -177,11 +201,90 @@ export default function ShippingCompanyDetailPage() {
       }
     }
 
+    async function fetchCompanyFilings() {
+      setLoadingFilings(true);
+      try {
+        const res = await fetch(`/api/shipping/${tickerParam}/filings?limit=25`, {
+          cache: "no-store",
+        });
+        if (res.ok && isMounted) {
+          const json = await res.json();
+          setHasSecCoverage(Boolean(json.hasSecCoverage));
+          setFilings(Array.isArray(json.filings) ? json.filings : []);
+          if (json.alert) {
+            setAlertState({
+              authenticated: Boolean(json.alert.authenticated),
+              subscribed: Boolean(json.alert.subscribed),
+              onlyImportant:
+                json.alert.onlyImportant === undefined
+                  ? true
+                  : Boolean(json.alert.onlyImportant),
+            });
+          }
+        }
+      } catch (err) {
+        console.error("Error cargando informes SEC:", err);
+      } finally {
+        if (isMounted) setLoadingFilings(false);
+      }
+    }
+
     fetchShippingCompany();
+    fetchCompanyFilings();
+
     return () => {
       isMounted = false;
     };
   }, [tickerParam]);
+
+  const handleSaveAlert = async (enabled, onlyImportant = true) => {
+    if (!tickerParam || savingAlert) return;
+    setSavingAlert(true);
+    setAlertFeedback("");
+
+    try {
+      const res = await fetch(`/api/shipping/${tickerParam}/alert`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled, onlyImportant }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.ok) {
+        setAlertState((prev) => ({
+          ...prev,
+          subscribed: Boolean(data.subscribed),
+          onlyImportant: Boolean(data.onlyImportant),
+        }));
+        setAlertFeedback(
+          data.subscribed
+            ? isEs
+              ? "Alerta activada"
+              : "Alert enabled"
+            : isEs
+            ? "Alerta desactivada"
+            : "Alert disabled"
+        );
+        setTimeout(() => setAlertFeedback(""), 2800);
+      } else {
+        setAlertFeedback(
+          data.error || (isEs ? "No se pudo actualizar" : "Could not update")
+        );
+        setTimeout(() => setAlertFeedback(""), 3500);
+      }
+    } catch (err) {
+      setAlertFeedback(isEs ? "Error de red" : "Network error");
+      setTimeout(() => setAlertFeedback(""), 3500);
+    } finally {
+      setSavingAlert(false);
+    }
+  };
+
+  const visibleFilings = useMemo(() => {
+    if (filingsFilter === "all") return filings;
+    const importantOnly = filings.filter((f) => f.is_important);
+    return importantOnly.length > 0 ? importantOnly : filings;
+  }, [filings, filingsFilter]);
 
   const quarters = company?.quarters || [];
   const firstQuarterShort = formatShortQuarter(quarters[0]);
@@ -256,7 +359,6 @@ export default function ShippingCompanyDetailPage() {
     if (!company) {
       return { byQuarter: {}, ntm: null };
     }
-
     const byQuarter = {};
     let ntmRevenues = 0;
     let ntmGeneralExpenses = 0;
@@ -272,7 +374,6 @@ export default function ShippingCompanyDetailPage() {
     let ntmFcf = 0;
     let ntmDividendsDeclaredPerShareLocal = 0;
     let ntmDividendsPaidTotalUsd = 0;
-
     let rollingDebt = company.totalDebt;
     let rollingCash = company.cashAndEquivalents;
     let prevQuarterDividendPerShareUsd = company.dividendQ0 || 0;
@@ -297,26 +398,21 @@ export default function ShippingCompanyDetailPage() {
 
     quarters.forEach((q, idx) => {
       let quarterRevenue = 0;
-
       (company.vesselTypes || []).forEach((v) => {
         const units = v.daysByQuarter?.[q] || 0;
         const defaultRate = v.defaultTceByQuarter?.[q] || 0;
         const userRate = tceByQuarter[q]?.[v.type] ?? defaultRate;
         quarterRevenue += units * userRate;
       });
-
       const totalQuarterRevenue = quarterRevenue + otherRevenuesQ;
       const ebitda = totalQuarterRevenue - company.generalExpensesQ;
       const ebit = ebitda - quarterlyDa;
       const netIncome = ebit - company.interestQ - company.taxesQ;
       const epsUsd = company.dilutedShares > 0 ? netIncome / company.dilutedShares : 0;
-
       const ocf = netIncome + quarterlyDa;
       const ocfPerShareUsd = company.dilutedShares > 0 ? ocf / company.dilutedShares : 0;
-
       const qCapex = Number(company.capexByQuarter?.[q]) || 0;
       const qDebtRepaid = Number(company.debtRepaidByQuarter?.[q]) || 0;
-
       const fcf = ocf - qCapex;
       const fcfPerShareUsd = company.dilutedShares > 0 ? fcf / company.dilutedShares : 0;
 
@@ -334,14 +430,11 @@ export default function ShippingCompanyDetailPage() {
       const declaredDividendPerShareLocal = declaredDividendPerShareUsd * fxRate;
       const paidDividendPerShareUsd = prevQuarterDividendPerShareUsd;
       const paidDividendTotalUsd = paidDividendPerShareUsd * company.dilutedShares;
-
       const endDebt = Math.max(0, rollingDebt - qDebtRepaid);
       rollingDebt = endDebt;
-
       const endCash =
         rollingCash + netIncome + quarterlyDa - qCapex - qDebtRepaid - paidDividendTotalUsd;
       rollingCash = endCash;
-
       prevQuarterDividendPerShareUsd = declaredDividendPerShareUsd;
 
       const rawFleetQ =
@@ -368,7 +461,6 @@ export default function ShippingCompanyDetailPage() {
       const navPerShareUsd =
         company.dilutedShares > 0 ? netAssetsUsd / company.dilutedShares : 0;
       const navPerShareLocal = navPerShareUsd * fxRate;
-
       const priceToNav =
         navPerShareLocal > 0 ? company.sharePrice / navPerShareLocal : null;
 
@@ -384,7 +476,6 @@ export default function ShippingCompanyDetailPage() {
           shockedNavPerShareLocal > 0
             ? company.sharePrice / shockedNavPerShareLocal
             : null;
-
         sensitivityByShock[key] = {
           fleetValue: shockedFleetValue,
           netAssets: shockedNetAssetsUsd,
@@ -440,26 +531,21 @@ export default function ShippingCompanyDetailPage() {
     const ntmEpsUsd = company.dilutedShares > 0 ? ntmNetIncome / company.dilutedShares : 0;
     const ntmOcfPerShareUsd = company.dilutedShares > 0 ? ntmOcf / company.dilutedShares : 0;
     const ntmFcfPerShareUsd = company.dilutedShares > 0 ? ntmFcf / company.dilutedShares : 0;
-
     const ntmAdjPer =
       ntmNetIncome > 0 && marketCapUsd > 0 ? marketCapUsd / ntmNetIncome : null;
     const ntmAdjPerNeg = ntmNetIncome < 0;
-
     const ntmAdjEvEbitda =
       ntmEnterpriseValueUsd > 0 && ntmEbitda > 0
         ? ntmEnterpriseValueUsd / ntmEbitda
         : null;
     const ntmAdjEvEbitdaNeg = ntmEnterpriseValueUsd < 0 || ntmEbitda < 0;
-
     const ntmAdjPFcf =
       ntmFcf > 0 && marketCapUsd > 0 ? marketCapUsd / ntmFcf : null;
     const ntmAdjPFcfNeg = ntmFcf < 0;
-
     const ntmDividendYieldPct =
       company.sharePrice > 0
         ? (ntmDividendsDeclaredPerShareLocal / company.sharePrice) * 100
         : 0;
-
     const lastQ = byQuarter[quarters[quarters.length - 1]] || {};
 
     return {
@@ -505,7 +591,6 @@ export default function ShippingCompanyDetailPage() {
     const millions = (val || 0) / 1e6;
     return `${millions < 0 ? "-" : ""}$${Math.abs(millions).toFixed(2)}M`;
   };
-
   const formatCurrency = (val) => `$${Math.round(val || 0).toLocaleString("en-US")}`;
 
   if (loadingDb) {
@@ -527,7 +612,6 @@ export default function ShippingCompanyDetailPage() {
             &larr; {S.backToDirectory}
           </Link>
         </div>
-
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
           {Array.from({ length: 6 }).map((_, idx) => (
             <div
@@ -539,7 +623,6 @@ export default function ShippingCompanyDetailPage() {
             </div>
           ))}
         </div>
-
         <div className="bg-[#0B192E] border border-blue-400/15 rounded-2xl p-12 text-center shadow-sm">
           <div className="inline-block w-7 h-7 border-2 border-amber-400 border-t-transparent rounded-full animate-spin mb-3" />
           <p className="text-xs font-bold uppercase tracking-wider text-slate-300">
@@ -573,7 +656,6 @@ export default function ShippingCompanyDetailPage() {
     navPerShare: 0,
     priceToNav: null,
   };
-
   const perDisplay =
     modelResults.ntm.ntmAdjPer !== null
       ? `${modelResults.ntm.ntmAdjPer.toFixed(1)}x`
@@ -581,7 +663,6 @@ export default function ShippingCompanyDetailPage() {
       ? "Neg."
       : "N/A";
   const perTooltip = modelResults.ntm.ntmAdjPerNeg ? S.perTooltipNeg : undefined;
-
   const evEbitdaDisplay =
     modelResults.ntm.ntmAdjEvEbitda !== null
       ? `${modelResults.ntm.ntmAdjEvEbitda.toFixed(1)}x`
@@ -589,7 +670,6 @@ export default function ShippingCompanyDetailPage() {
       ? "Neg."
       : "N/A";
   const evEbitdaTooltip = modelResults.ntm.ntmAdjEvEbitdaNeg ? S.evEbitdaTooltipNeg : undefined;
-
   const pfcfDisplay =
     modelResults.ntm.ntmAdjPFcf !== null
       ? `${modelResults.ntm.ntmAdjPFcf.toFixed(1)}x`
@@ -597,7 +677,6 @@ export default function ShippingCompanyDetailPage() {
       ? "Neg."
       : "N/A";
   const pfcfTooltip = modelResults.ntm.ntmAdjPFcfNeg ? S.pfcfTooltipNeg : undefined;
-
   const selectedMobileQ = mobileTableQuarter || quarters[0];
   const qData = modelResults.byQuarter[selectedMobileQ] || {};
   const pnavMobile = qData.priceToNav ?? null;
@@ -605,17 +684,17 @@ export default function ShippingCompanyDetailPage() {
   return (
     <div className="w-full min-w-0 space-y-5 sm:space-y-6 max-w-7xl mx-auto animate-fade-in pb-12 font-sans">
       {/* CABECERA INSTITUTIONAL COMMAND CENTER */}
-      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#07162C] via-[#0B2142] to-[#07162C] border border-blue-400/25 p-4 sm:p-6 shadow-[0_16px_40px_rgba(2,12,27,0.5)]">
+      <div className="relative rounded-2xl bg-gradient-to-r from-[#07162C] via-[#0B2142] to-[#07162C] border border-blue-400/25 p-4 sm:p-6 shadow-[0_16px_40px_rgba(2,12,27,0.5)]">
         <div className="absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-amber-400/75 to-transparent pointer-events-none" />
         <div
-          className="absolute inset-0 opacity-[0.05] pointer-events-none"
+          className="absolute inset-0 rounded-2xl opacity-[0.05] pointer-events-none"
           style={{
             backgroundImage:
               "linear-gradient(to right, rgba(148, 163, 184, 0.5) 1px, transparent 1px), linear-gradient(to bottom, rgba(148, 163, 184, 0.5) 1px, transparent 1px)",
             backgroundSize: "32px 32px",
           }}
         />
-        <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2 mb-1.5">
               <span className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-[0.2em] text-blue-300">
@@ -632,7 +711,6 @@ export default function ShippingCompanyDetailPage() {
               </span>
             </div>
 
-            {/* Nombre propio de la naviera y ticker intactos */}
             <h1 className="text-xl sm:text-2xl md:text-3xl font-[900] tracking-tight text-white normal-case leading-tight break-words">
               {formatCompanyName(company.name)}{" "}
               <span className="text-amber-400 font-mono text-lg sm:text-2xl">
@@ -655,17 +733,153 @@ export default function ShippingCompanyDetailPage() {
             )}
           </div>
 
-          <Link
-            href="/dashboard/shipping"
-            className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 sm:py-2 rounded-xl bg-white/[0.05] hover:bg-amber-400 text-slate-200 hover:text-slate-950 border border-white/15 hover:border-amber-300 text-xs font-extrabold uppercase tracking-wider transition-all shrink-0 cursor-pointer"
-          >
-            <span>&larr;</span>
-            <span>{S.backToShippingDir}</span>
-          </Link>
+          {/* BOTONES DE ACCIÓN EN CABECERA: ALERTA EMAIL SEC + VOLVER */}
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            {hasSecCoverage && alertState.authenticated && (
+              <div ref={alertMenuRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => setAlertMenuOpen((prev) => !prev)}
+                  className={`inline-flex items-center gap-2 px-3.5 py-2.5 sm:py-2 rounded-xl border text-xs font-extrabold uppercase tracking-wider transition-all cursor-pointer ${
+                    alertState.subscribed
+                      ? "bg-amber-400/15 border-amber-400/60 text-amber-300 hover:bg-amber-400/25 shadow-[0_0_20px_rgba(251,191,36,0.15)]"
+                      : "bg-white/[0.05] border-white/15 text-slate-200 hover:border-amber-400/50 hover:text-white"
+                  }`}
+                >
+                  <svg
+                    className={`w-3.5 h-3.5 ${
+                      alertState.subscribed ? "text-amber-400" : "text-slate-400"
+                    }`}
+                    fill={alertState.subscribed ? "currentColor" : "none"}
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    strokeWidth={2}
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      d="M14.857 17.082a23.848 23.848 0 005.454-1.31A8.967 8.967 0 0118 9.75v-.7V9A6 6 0 006 9v.75a8.967 8.967 0 01-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 01-5.714 0m5.714 0a3 3 0 11-5.714 0"
+                    />
+                  </svg>
+                  <span>
+                    {alertState.subscribed
+                      ? isEs
+                        ? "Alertas Activas"
+                        : "Alerts Active"
+                      : isEs
+                      ? "Alertas SEC"
+                      : "SEC Alerts"}
+                  </span>
+                </button>
+
+                {alertMenuOpen && (
+                  <div className="absolute right-0 mt-2 w-72 rounded-2xl bg-[#09182E] border border-blue-400/35 shadow-[0_20px_50px_rgba(2,12,27,0.85)] p-4 z-50 space-y-3">
+                    <div className="flex items-center justify-between border-b border-white/10 pb-2">
+                      <span className="text-[11px] font-black uppercase tracking-wider text-white">
+                        {isEs ? `Alertas Email · ${company.ticker}` : `Email Alerts · ${company.ticker}`}
+                      </span>
+                      {alertFeedback && (
+                        <span className="text-[10px] font-bold text-emerald-400">
+                          {alertFeedback}
+                        </span>
+                      )}
+                    </div>
+
+                    <p className="text-[11px] text-slate-300 leading-relaxed">
+                      {isEs
+                        ? "Recibe un email automático cada vez que se publique un informe oficial en la SEC."
+                        : "Receive an automatic email whenever an official SEC filing is published."}
+                    </p>
+
+                    <div className="space-y-2">
+                      <button
+                        type="button"
+                        disabled={savingAlert}
+                        onClick={() => handleSaveAlert(true, true)}
+                        className={`w-full text-left px-3 py-2 rounded-xl border text-xs transition-all cursor-pointer ${
+                          alertState.subscribed && alertState.onlyImportant
+                            ? "bg-amber-400 text-slate-950 border-amber-300 font-extrabold"
+                            : "bg-white/[0.04] text-slate-200 border-white/10 hover:border-amber-400/40 font-semibold"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <span>
+                            {isEs ? "Solo informes relevantes" : "Key filings only"}
+                          </span>
+                          {alertState.subscribed && alertState.onlyImportant && (
+                            <span className="text-[10px] font-black">✓</span>
+                          )}
+                        </div>
+                        <span
+                          className={`block text-[10px] mt-0.5 ${
+                            alertState.subscribed && alertState.onlyImportant
+                              ? "text-slate-800"
+                              : "text-slate-400"
+                          }`}
+                        >
+                          6-K, 20-F, 8-K, 10-Q, 10-K, SC 13D/G
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={savingAlert}
+                        onClick={() => handleSaveAlert(true, false)}
+                        className={`w-full text-left px-3 py-2 rounded-xl border text-xs transition-all cursor-pointer ${
+                          alertState.subscribed && !alertState.onlyImportant
+                            ? "bg-amber-400 text-slate-950 border-amber-300 font-extrabold"
+                            : "bg-white/[0.04] text-slate-200 border-white/10 hover:border-amber-400/40 font-semibold"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <span>
+                            {isEs ? "Todos los informes SEC" : "All SEC filings"}
+                          </span>
+                          {alertState.subscribed && !alertState.onlyImportant && (
+                            <span className="text-[10px] font-black">✓</span>
+                          )}
+                        </div>
+                        <span
+                          className={`block text-[10px] mt-0.5 ${
+                            alertState.subscribed && !alertState.onlyImportant
+                              ? "text-slate-800"
+                              : "text-slate-400"
+                          }`}
+                        >
+                          {isEs
+                            ? "Incluye Form 4, prospectos y avisos menores"
+                            : "Includes Form 4, prospectuses & routine notices"}
+                        </span>
+                      </button>
+                    </div>
+
+                    {alertState.subscribed && (
+                      <button
+                        type="button"
+                        disabled={savingAlert}
+                        onClick={() => handleSaveAlert(false, true)}
+                        className="w-full py-1.5 rounded-lg text-[11px] font-bold text-rose-400 hover:bg-rose-500/10 border border-rose-500/20 transition-colors cursor-pointer"
+                      >
+                        {isEs ? "Desactivar alertas" : "Turn off alerts"}
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            <Link
+              href="/dashboard/shipping"
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 sm:py-2 rounded-xl bg-white/[0.05] hover:bg-amber-400 text-slate-200 hover:text-slate-950 border border-white/15 hover:border-amber-300 text-xs font-extrabold uppercase tracking-wider transition-all shrink-0 cursor-pointer"
+            >
+              <span>&larr;</span>
+              <span>{S.backToShippingDir}</span>
+            </Link>
+          </div>
         </div>
       </div>
 
-      {/* TOP KPI CARDS DE ALTO IMPACTO (Términos financieros estándar intactos) */}
+      {/* TOP KPI CARDS DE ALTO IMPACTO */}
       <div
         className={`grid grid-cols-2 ${
           showNav ? "sm:grid-cols-3 lg:grid-cols-6" : "sm:grid-cols-2 lg:grid-cols-4"
@@ -748,7 +962,6 @@ export default function ShippingCompanyDetailPage() {
           </button>
         </div>
 
-        {/* SELECTOR DE TRIMESTRE (Q4 2026, Q1 2027... siempre compacto) */}
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 mr-1">
             {S.targetQuarter}
@@ -775,7 +988,6 @@ export default function ShippingCompanyDetailPage() {
           })}
         </div>
 
-        {/* TARJETAS DE SLIDERS POR SEGMENTO */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4 pt-1">
           {(company.vesselTypes || []).map((vessel) => {
             const defaultRateForQ = vessel.defaultTceByQuarter?.[activeSimulatorQuarter] ?? 0;
@@ -792,7 +1004,6 @@ export default function ShippingCompanyDetailPage() {
               defaultRateForQ > 0
                 ? ((currentRate - defaultRateForQ) / defaultRateForQ) * 100
                 : 0;
-
             return (
               <div
                 key={vessel.type}
@@ -826,7 +1037,6 @@ export default function ShippingCompanyDetailPage() {
                     />
                   </div>
                 </div>
-
                 <input
                   type="range"
                   min={sliderCfg.minRate}
@@ -838,7 +1048,6 @@ export default function ShippingCompanyDetailPage() {
                   }
                   className="w-full accent-amber-400 cursor-pointer"
                 />
-
                 <div className="flex items-center justify-between gap-1 text-[10px] font-mono text-slate-400">
                   <span className="shrink-0">{sliderCfg.minLabel}</span>
                   <span className="text-blue-500 dark:text-blue-300 font-bold text-center truncate">
@@ -862,9 +1071,7 @@ export default function ShippingCompanyDetailPage() {
         </div>
       </div>
 
-      {/* =====================================================================
-          VISTA MÓVIL SIN SCROLL HORIZONTAL (< md): TRIMESTRE ACTIVO + NTM (12M)
-         ===================================================================== */}
+      {/* VISTA MÓVIL SIN SCROLL HORIZONTAL (< md) */}
       <div className="md:hidden w-full bg-white dark:bg-[#0A1628] border border-slate-200 dark:border-blue-400/20 rounded-2xl overflow-hidden shadow-[0_14px_35px_rgba(2,12,27,0.4)]">
         <div className="bg-slate-100 dark:bg-[#050E1C] border-b border-slate-200 dark:border-blue-400/20 p-3 space-y-2.5">
           <div className="flex items-center justify-between">
@@ -892,7 +1099,6 @@ export default function ShippingCompanyDetailPage() {
             })}
           </div>
         </div>
-
         <table className="w-full table-fixed text-left border-collapse text-xs">
           <thead>
             <tr className="bg-slate-50 dark:bg-[#071222] border-b border-slate-200 dark:border-blue-400/20 text-[10px] font-black uppercase">
@@ -907,9 +1113,7 @@ export default function ShippingCompanyDetailPage() {
               </th>
             </tr>
           </thead>
-
           <tbody className="divide-y divide-slate-200 dark:divide-slate-800/70 font-mono tabular-nums text-[11px]">
-            {/* SECCIÓN BALANCE & NAV */}
             <tr className="bg-slate-100/90 dark:bg-[#0F223D]">
               <td
                 colSpan={3}
@@ -918,7 +1122,6 @@ export default function ShippingCompanyDetailPage() {
                 {showNav ? S.secBalanceNavMob : S.secBalanceNoNavMob}
               </td>
             </tr>
-
             {showNav && (
               <tr>
                 <td className="py-2 px-3 font-sans text-slate-600 dark:text-slate-300 leading-snug">
@@ -932,7 +1135,6 @@ export default function ShippingCompanyDetailPage() {
                 </td>
               </tr>
             )}
-
             <tr>
               <td className="py-2 px-3 font-sans text-slate-600 dark:text-slate-300 leading-snug">
                 {S.totalDebtMob}
@@ -944,7 +1146,6 @@ export default function ShippingCompanyDetailPage() {
                 {formatMillions(modelResults.ntm.endDebt)}
               </td>
             </tr>
-
             <tr>
               <td className="py-2 px-3 font-sans text-slate-600 dark:text-slate-300 leading-snug">
                 {S.cashEquivMob}
@@ -956,7 +1157,6 @@ export default function ShippingCompanyDetailPage() {
                 {formatMillions(modelResults.ntm.endCash)}
               </td>
             </tr>
-
             {showNav && (
               <>
                 <tr>
@@ -970,7 +1170,6 @@ export default function ShippingCompanyDetailPage() {
                     {formatMillions(modelResults.ntm.endNetAssets)}
                   </td>
                 </tr>
-
                 <tr className="font-bold text-slate-900 dark:text-white">
                   <td className="py-2.5 px-3 font-sans font-bold">
                     NAV / Share ({stockCurrency})
@@ -984,7 +1183,6 @@ export default function ShippingCompanyDetailPage() {
                 </tr>
               </>
             )}
-
             <tr className="font-bold text-slate-900 dark:text-white">
               <td className="py-2.5 px-3 font-sans font-bold leading-snug">
                 {S.divShareMob} ({stockCurrency})
@@ -996,7 +1194,6 @@ export default function ShippingCompanyDetailPage() {
                 {formatSharePrice(modelResults.ntm.ntmDividendsDeclaredPerShare, stockCurrency)}
               </td>
             </tr>
-
             {showNav && (
               <tr className="bg-emerald-500/10 dark:bg-emerald-500/15 border-t border-emerald-500/30 font-bold text-emerald-700 dark:text-emerald-400">
                 <td className="py-2.5 px-3 font-sans font-bold">P / NAV</td>
@@ -1010,8 +1207,6 @@ export default function ShippingCompanyDetailPage() {
                 </td>
               </tr>
             )}
-
-            {/* MÚLTIPLOS NTM SIEMPRE VISIBLES (Siglas financieras estándar intactas) */}
             <tr className="font-bold">
               <td className="py-2.5 px-3 font-sans font-bold text-emerald-700 dark:text-emerald-400">
                 Dividend Yield (NTM)
@@ -1023,7 +1218,6 @@ export default function ShippingCompanyDetailPage() {
                 {modelResults.ntm.ntmDividendYieldPct.toFixed(1)}%
               </td>
             </tr>
-
             <tr className="font-bold">
               <td className="py-2.5 px-3 font-sans font-bold text-emerald-700 dark:text-emerald-400">
                 Adjusted PER (NTM)
@@ -1035,7 +1229,6 @@ export default function ShippingCompanyDetailPage() {
                 {perDisplay}
               </td>
             </tr>
-
             <tr className="font-bold">
               <td className="py-2.5 px-3 font-sans font-bold text-emerald-700 dark:text-emerald-400">
                 Adj. EV / EBITDA (NTM)
@@ -1047,7 +1240,6 @@ export default function ShippingCompanyDetailPage() {
                 {evEbitdaDisplay}
               </td>
             </tr>
-
             <tr className="font-bold">
               <td className="py-2.5 px-3 font-sans font-bold text-emerald-700 dark:text-emerald-400">
                 Adjusted P / FCF (NTM)
@@ -1059,8 +1251,6 @@ export default function ShippingCompanyDetailPage() {
                 {pfcfDisplay}
               </td>
             </tr>
-
-            {/* EBITDA & NET INCOME */}
             <tr className="bg-slate-50/80 dark:bg-[#0D1E36] font-bold text-slate-900 dark:text-white border-t-2 border-slate-300 dark:border-blue-400/25">
               <td className="py-2.5 px-3 font-sans font-bold">Adjusted EBITDA</td>
               <td className="py-2.5 px-2 text-right font-bold">
@@ -1070,7 +1260,6 @@ export default function ShippingCompanyDetailPage() {
                 {formatMillions(modelResults.ntm.ntmEbitda)}
               </td>
             </tr>
-
             <tr className="bg-slate-50 dark:bg-[#0D1E36] font-bold text-slate-900 dark:text-white border-b-2 border-slate-300 dark:border-blue-400/25">
               <td className="py-2.5 px-3 font-sans font-bold">{S.adjNetIncome}</td>
               <td className="py-2.5 px-2 text-right font-bold">
@@ -1080,8 +1269,6 @@ export default function ShippingCompanyDetailPage() {
                 {formatMillions(modelResults.ntm.ntmNetIncome)}
               </td>
             </tr>
-
-            {/* FLOTA E INGRESOS TCE */}
             <tr className="bg-slate-100/90 dark:bg-[#0F223D]">
               <td
                 colSpan={3}
@@ -1094,7 +1281,6 @@ export default function ShippingCompanyDetailPage() {
                   : S.secFleetDayMob}
               </td>
             </tr>
-
             {(company.vesselTypes || []).map((vessel) => {
               const sliderCfg = getSliderConfig(vessel, company.segment);
               const totalNtmUnits = quarters.reduce(
@@ -1107,7 +1293,6 @@ export default function ShippingCompanyDetailPage() {
                 0;
               const qUnits = vessel.daysByQuarter?.[selectedMobileQ] || 0;
               const qCount = vessel.countByQuarter?.[selectedMobileQ] || 0;
-
               return (
                 <tr key={`mob-days-${vessel.type}`}>
                   <td className="py-2 px-3 font-sans text-slate-700 dark:text-slate-300">
@@ -1136,7 +1321,6 @@ export default function ShippingCompanyDetailPage() {
                 </tr>
               );
             })}
-
             <tr className="bg-slate-50 dark:bg-[#0D1E36] font-bold text-slate-900 dark:text-white border-t border-slate-300 dark:border-blue-400/25">
               <td className="py-2.5 px-3 font-sans font-black">
                 {fleetRateMode !== "day" ? S.totalFreightTceMob : S.totalTce}
@@ -1148,8 +1332,6 @@ export default function ShippingCompanyDetailPage() {
                 {formatMillions(modelResults.ntm.ntmRevenues)}
               </td>
             </tr>
-
-            {/* NAV SENSITIVE MÓVIL */}
             {showNav && (
               <>
                 <tr className="bg-slate-100/90 dark:bg-[#0F223D] border-t-2 border-slate-300 dark:border-blue-400/25">
@@ -1176,7 +1358,6 @@ export default function ShippingCompanyDetailPage() {
                       : endSens.isNegativeNav
                       ? "Neg."
                       : "N/A";
-
                   return (
                     <tr key={`mob-sens-${shock.key}`}>
                       <td className="py-2 px-3 font-sans text-slate-700 dark:text-slate-300">
@@ -1232,9 +1413,7 @@ export default function ShippingCompanyDetailPage() {
         </table>
       </div>
 
-      {/* =====================================================================
-          TABLA COMPLETA EN ESCRITORIO (>= md): 4 TRIMESTRES + NTM (12M)
-         ===================================================================== */}
+      {/* TABLA COMPLETA EN ESCRITORIO (>= md) */}
       <div className="hidden md:block w-full max-w-full min-w-0 bg-white dark:bg-[#0A1628] border border-slate-200 dark:border-blue-400/20 rounded-2xl overflow-hidden shadow-[0_14px_35px_rgba(2,12,27,0.4)]">
         <div className="w-full max-w-full overflow-x-auto overscroll-x-contain">
           <table className="w-full min-w-[760px] table-fixed text-left border-collapse text-xs">
@@ -1257,7 +1436,6 @@ export default function ShippingCompanyDetailPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200 dark:divide-slate-800/70 font-mono tabular-nums text-[11px] sm:text-xs">
-              {/* BLOQUE: DYNAMIC BALANCE SHEET, NAV & NTM MULTIPLES */}
               <tr className="bg-slate-100/90 dark:bg-[#0F223D]">
                 <td
                   colSpan={2 + quarters.length}
@@ -1266,8 +1444,6 @@ export default function ShippingCompanyDetailPage() {
                   {showNav ? S.secBalanceNav : S.secBalanceNoNav}
                 </td>
               </tr>
-
-              {/* Adjusted Fleet Value */}
               {showNav && (
                 <tr className="hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-colors">
                   <td className="py-2.5 px-3 sm:px-4 font-sans text-slate-600 dark:text-slate-300">
@@ -1291,8 +1467,6 @@ export default function ShippingCompanyDetailPage() {
                   </td>
                 </tr>
               )}
-
-              {/* (-) Total Debt */}
               <tr className="hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-colors">
                 <td className="py-2.5 px-3 sm:px-4 font-sans text-slate-600 dark:text-slate-300">
                   {S.totalDebt}
@@ -1309,8 +1483,6 @@ export default function ShippingCompanyDetailPage() {
                   {formatMillions(modelResults.ntm.endDebt)}
                 </td>
               </tr>
-
-              {/* (+) Cash & Equivalents */}
               <tr className="hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-colors">
                 <td className="py-2.5 px-3 sm:px-4 font-sans text-slate-600 dark:text-slate-300">
                   {S.cashEquiv}
@@ -1327,8 +1499,6 @@ export default function ShippingCompanyDetailPage() {
                   {formatMillions(modelResults.ntm.endCash)}
                 </td>
               </tr>
-
-              {/* Net Assets & NAV per Diluted Share */}
               {showNav && (
                 <>
                   <tr className="hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-colors">
@@ -1347,7 +1517,6 @@ export default function ShippingCompanyDetailPage() {
                       {formatMillions(modelResults.ntm.endNetAssets)}
                     </td>
                   </tr>
-
                   <tr className="hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-colors font-bold text-slate-900 dark:text-white">
                     <td className="py-2.5 px-3 sm:px-4 font-sans font-bold text-slate-900 dark:text-white">
                       NAV / Diluted Share ({stockCurrency})
@@ -1366,8 +1535,6 @@ export default function ShippingCompanyDetailPage() {
                   </tr>
                 </>
               )}
-
-              {/* Projected Dividend / Share */}
               <tr className="hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-colors font-bold text-slate-900 dark:text-white">
                 <td className="py-2.5 px-3 sm:px-4 font-sans font-bold text-slate-900 dark:text-white">
                   {S.projDivShare} ({stockCurrency})
@@ -1387,8 +1554,6 @@ export default function ShippingCompanyDetailPage() {
                   {formatSharePrice(modelResults.ntm.ntmDividendsDeclaredPerShare, stockCurrency)}
                 </td>
               </tr>
-
-              {/* BLOQUE EN VERDE: P/NAV */}
               {showNav && (
                 <tr className="bg-emerald-500/10 dark:bg-emerald-500/15 border-t border-emerald-500/30 font-bold text-emerald-700 dark:text-emerald-400">
                   <td className="py-3 px-3 sm:px-4 font-sans font-bold text-emerald-700 dark:text-emerald-400">
@@ -1412,8 +1577,6 @@ export default function ShippingCompanyDetailPage() {
                   </td>
                 </tr>
               )}
-
-              {/* MÚLTIPLOS NTM (12M) */}
               <tr
                 className={`${
                   !showNav ? "border-t border-slate-200 dark:border-slate-800" : ""
@@ -1434,7 +1597,6 @@ export default function ShippingCompanyDetailPage() {
                   {modelResults.ntm.ntmDividendYieldPct.toFixed(1)}%
                 </td>
               </tr>
-
               <tr className="font-bold">
                 <td className="py-3 px-3 sm:px-4 font-sans font-bold text-emerald-700 dark:text-emerald-400">
                   Adjusted PER (NTM)
@@ -1458,7 +1620,6 @@ export default function ShippingCompanyDetailPage() {
                   {perDisplay}
                 </td>
               </tr>
-
               <tr className="font-bold">
                 <td className="py-3 px-3 sm:px-4 font-sans font-bold text-emerald-700 dark:text-emerald-400">
                   Adjusted EV / EBITDA (NTM)
@@ -1482,7 +1643,6 @@ export default function ShippingCompanyDetailPage() {
                   {evEbitdaDisplay}
                 </td>
               </tr>
-
               <tr className="font-bold">
                 <td className="py-3 px-3 sm:px-4 font-sans font-bold text-emerald-700 dark:text-emerald-400">
                   Adjusted P / FCF (NTM)
@@ -1506,8 +1666,6 @@ export default function ShippingCompanyDetailPage() {
                   {pfcfDisplay}
                 </td>
               </tr>
-
-              {/* Adjusted EBITDA */}
               <tr className="bg-slate-50/80 dark:bg-[#0D1E36] font-bold text-slate-900 dark:text-white border-t-2 border-slate-300 dark:border-blue-400/25">
                 <td className="py-3 px-3 sm:px-4 font-sans font-bold text-slate-900 dark:text-white">
                   Adjusted EBITDA
@@ -1524,8 +1682,6 @@ export default function ShippingCompanyDetailPage() {
                   {formatMillions(modelResults.ntm.ntmEbitda)}
                 </td>
               </tr>
-
-              {/* Adjusted Net Income */}
               <tr className="bg-slate-50 dark:bg-[#0D1E36] font-bold text-slate-900 dark:text-white border-b-2 border-slate-300 dark:border-blue-400/25">
                 <td className="py-3 px-3 sm:px-4 font-sans font-bold text-slate-900 dark:text-white">
                   {S.adjNetIncome}
@@ -1542,8 +1698,6 @@ export default function ShippingCompanyDetailPage() {
                   {formatMillions(modelResults.ntm.ntmNetIncome)}
                 </td>
               </tr>
-
-              {/* BLOQUE DE FLOTA */}
               <tr className="bg-slate-100/90 dark:bg-[#0F223D]">
                 <td
                   colSpan={2 + quarters.length}
@@ -1556,7 +1710,6 @@ export default function ShippingCompanyDetailPage() {
                     : S.secFleetDay}
                 </td>
               </tr>
-
               {(company.vesselTypes || []).map((vessel) => {
                 const sliderCfg = getSliderConfig(vessel, company.segment);
                 const totalNtmUnits = quarters.reduce(
@@ -1606,7 +1759,6 @@ export default function ShippingCompanyDetailPage() {
                   </tr>
                 );
               })}
-
               <tr className="bg-slate-50 dark:bg-[#0D1E36] font-bold text-slate-900 dark:text-white border-t border-slate-300 dark:border-blue-400/25">
                 <td className="py-3 px-3 sm:px-4 font-sans font-black">
                   {fleetRateMode !== "day" ? S.totalFreightTce : S.totalTce}
@@ -1623,8 +1775,6 @@ export default function ShippingCompanyDetailPage() {
                   {formatMillions(modelResults.ntm.ntmRevenues)}
                 </td>
               </tr>
-
-              {/* BLOQUE: NAV SENSITIVE */}
               {showNav && (
                 <>
                   <tr className="bg-slate-100/90 dark:bg-[#0F223D] border-t-2 border-slate-300 dark:border-blue-400/25">
@@ -1722,6 +1872,121 @@ export default function ShippingCompanyDetailPage() {
           </table>
         </div>
       </div>
+
+      {/* =====================================================================
+          SECCIÓN DE INFORMES OFICIALES SEC EDGAR (SOLO SI TIENE COBERTURA SEC)
+         ===================================================================== */}
+      {hasSecCoverage && (
+        <div className="relative overflow-hidden bg-white dark:bg-gradient-to-b dark:from-[#0D1D35] dark:to-[#081324] border border-slate-200 dark:border-blue-400/25 rounded-2xl p-4 sm:p-6 shadow-[0_14px_35px_rgba(2,12,27,0.4)] space-y-4">
+          <div className="absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-amber-400/60 to-transparent pointer-events-none" />
+
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 dark:border-white/10 pb-4">
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-blue-400 shrink-0" />
+                <h2 className="text-xs sm:text-sm font-black uppercase tracking-wider text-slate-900 dark:text-white">
+                  {isEs
+                    ? "Últimos Informes Oficiales (SEC EDGAR)"
+                    : "Latest Official Filings (SEC EDGAR)"}
+                </h2>
+              </div>
+              <p className="text-xs text-slate-500 dark:text-slate-300 mt-1">
+                {isEs
+                  ? "Documentos oficiales presentados ante la SEC (resultados, comunicados 6-K, memorias 20-F y participaciones SC 13D/G)."
+                  : "Official filings submitted to the U.S. SEC (earnings releases, 6-K reports, 20-F filings and SC 13D/G disclosures)."}
+              </p>
+            </div>
+
+            {/* Filtro Relevantes vs Todos */}
+            <div className="inline-flex items-center rounded-xl bg-slate-100 dark:bg-[#050F1E] p-1 border border-slate-200 dark:border-white/10 self-start sm:self-auto">
+              <button
+                type="button"
+                onClick={() => setFilingsFilter("important")}
+                className={`px-3 py-1.5 rounded-lg text-[11px] font-extrabold uppercase tracking-wider transition-all cursor-pointer ${
+                  filingsFilter === "important"
+                    ? "bg-amber-400 text-slate-950 shadow-xs"
+                    : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+                }`}
+              >
+                {isEs ? "Relevantes" : "Key Filings"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setFilingsFilter("all")}
+                className={`px-3 py-1.5 rounded-lg text-[11px] font-extrabold uppercase tracking-wider transition-all cursor-pointer ${
+                  filingsFilter === "all"
+                    ? "bg-amber-400 text-slate-950 shadow-xs"
+                    : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+                }`}
+              >
+                {isEs ? `Todos (${filings.length})` : `All (${filings.length})`}
+              </button>
+            </div>
+          </div>
+
+          {loadingFilings ? (
+            <div className="py-8 text-center text-xs text-slate-400">
+              {isEs ? "Cargando informes oficiales..." : "Loading official SEC filings..."}
+            </div>
+          ) : visibleFilings.length === 0 ? (
+            <div className="py-8 text-center text-xs text-slate-400">
+              {isEs
+                ? "Aún no hay informes sincronizados para esta compañía."
+                : "No SEC filings synced yet for this company."}
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-200 dark:divide-white/10">
+              {visibleFilings.map((item) => (
+                <div
+                  key={item.id || item.accession_number}
+                  className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 hover:bg-slate-50/70 dark:hover:bg-white/[0.02] px-2 rounded-xl transition-colors"
+                >
+                  <div className="min-w-0 flex items-start sm:items-center gap-3">
+                    <span
+                      className={`shrink-0 px-2.5 py-1 rounded-lg font-mono text-[11px] font-black border ${
+                        item.is_important
+                          ? "bg-amber-400/15 text-amber-700 dark:text-amber-300 border-amber-400/35"
+                          : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-white/10"
+                      }`}
+                    >
+                      {item.form_type}
+                    </span>
+
+                    <div className="min-w-0">
+                      <p className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">
+                        {item.title}
+                      </p>
+                      <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono text-slate-500 dark:text-slate-400 mt-0.5">
+                        <span>
+                          {isEs ? "Presentado:" : "Filed:"}{" "}
+                          <strong className="text-slate-700 dark:text-slate-300">
+                            {item.filing_date}
+                          </strong>
+                        </span>
+                        {item.report_date && (
+                          <span>
+                            • {isEs ? "Periodo:" : "Period:"} {item.report_date}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <a
+                    href={item.document_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="self-start sm:self-center shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50 dark:bg-blue-500/10 hover:bg-amber-400 text-blue-600 dark:text-blue-300 hover:text-slate-950 border border-blue-200 dark:border-blue-400/30 hover:border-amber-300 text-[11px] font-extrabold uppercase tracking-wider transition-all"
+                  >
+                    <span>{isEs ? "Ver SEC" : "Open SEC"}</span>
+                    <span>&#8599;</span>
+                  </a>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -1741,7 +2006,6 @@ function KpiCard({
     : highlight
     ? "via-emerald-400"
     : "via-blue-400";
-
   const valueColor = isGold
     ? "text-amber-600 dark:text-amber-400"
     : isNegative
@@ -1749,7 +2013,6 @@ function KpiCard({
     : highlight
     ? "text-emerald-600 dark:text-emerald-400"
     : "text-slate-900 dark:text-white";
-
   return (
     <div
       title={tooltip}
