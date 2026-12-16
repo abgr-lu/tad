@@ -150,10 +150,8 @@ export async function POST(request) {
     if (table === "shipping_quarterly_fleet") {
       await query("BEGIN");
       try {
-        // 1. Vaciar todas las filas anteriores de la tabla de flota dentro de la transacción
         await query(`DELETE FROM shipping_quarterly_fleet`);
 
-        // 2. Insertar desde cero todas las filas del nuevo CSV
         let insertedCount = 0;
         for (const row of data) {
           const compTicker = String(row.company_ticker || "").trim().toUpperCase();
@@ -190,6 +188,70 @@ export async function POST(request) {
           );
           insertedCount += 1;
         }
+
+        await query("COMMIT");
+        return NextResponse.json({
+          ok: true,
+          mode: "full_replace",
+          insertedCount,
+        });
+      } catch (txErr) {
+        await query("ROLLBACK");
+        throw txErr;
+      }
+    }
+
+    // =========================================================================
+    // 3. TABLA: vv (Vessel Values)
+    //    Columnas: sector, type, nb, "5", "10", "15", "20", scrap, year, week, resale
+    // =========================================================================
+    if (table === "vv") {
+      await query("BEGIN");
+      try {
+        await query(`DELETE FROM vv`);
+
+        const toNum = (val, fallback = 0) => {
+          if (val === undefined || val === null) return fallback;
+          const cleaned = String(val).trim().replace(",", ".");
+          if (cleaned === "" || cleaned === "-") return fallback;
+          const parsed = Number(cleaned);
+          return Number.isFinite(parsed) ? parsed : fallback;
+        };
+
+        // Calcular semana ISO actual por si el CSV no trae year/week explícitos
+        const now = new Date();
+        const defaultYear = now.getFullYear();
+        const startOfYear = new Date(Date.UTC(defaultYear, 0, 1));
+        const defaultWeek = Math.max(
+          1,
+          Math.ceil(((now - startOfYear) / 86400000 + startOfYear.getUTCDay() + 1) / 7)
+        );
+
+        let insertedCount = 0;
+        for (const row of data) {
+          const sector = String(row.sector ?? row.SECTOR ?? "").trim();
+          const type = String(row.type ?? row.TYPE ?? "").trim();
+          if (!sector && !type) continue;
+
+          const nb = toNum(row.nb ?? row.NB, 0);
+          const y5 = toNum(row["5"] ?? row["5y"] ?? row["5Y"] ?? row.y5, 0);
+          const y10 = toNum(row["10"] ?? row["10y"] ?? row["10Y"] ?? row.y10, 0);
+          const y15 = toNum(row["15"] ?? row["15y"] ?? row["15Y"] ?? row.y15, 0);
+          const y20 = toNum(row["20"] ?? row["20y"] ?? row["20Y"] ?? row.y20, 0);
+          const scrap = toNum(row.scrap ?? row.SCRAP, 0);
+          const year = parseInt(row.year ?? row.YEAR, 10) || defaultYear;
+          const week = parseInt(row.week ?? row.WEEK, 10) || defaultWeek;
+          // resale admite NULL en la tabla (YES en is_nullable)
+          const resale = toNum(row.resale ?? row.RESALE, null);
+
+          await query(
+            `INSERT INTO vv (sector, type, nb, "5", "10", "15", "20", scrap, year, week, resale)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+            [sector, type, nb, y5, y10, y15, y20, scrap, year, week, resale]
+          );
+          insertedCount += 1;
+        }
+
         await query("COMMIT");
         return NextResponse.json({
           ok: true,

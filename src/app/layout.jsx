@@ -5,7 +5,7 @@ import { GoogleAnalytics } from "@next/third-parties/google";
 import { LanguageProvider } from "@/context/LanguageContext";
 
 const inter = Inter({
-  subsets: ["latin"],
+  subsets: ["latin", "greek"],
   weight: ["400", "700", "900"],
 });
 

@@ -88,7 +88,18 @@ export default function CompaniesDashboard() {
     }
   }, [isAuthorized, loadCompanies]);
 
-  const localeMap = { en: "en-US", es: "es-ES", fr: "fr-FR" };
+  const localeMap = {
+    en: "en-US",
+    es: "es-ES",
+    el: "el-GR",
+    no: "nb-NO",
+    sv: "sv-SE",
+    da: "da-DK",
+    nl: "nl-NL",
+    fr: "fr-FR",
+    pt: "pt-PT",
+    it: "it-IT",
+  };
 
   const formatDate = (dateString) => {
     if (!dateString) return "-";

@@ -6,6 +6,7 @@ import crypto from "crypto";
 import { Resend } from "resend";
 
 const resend = new Resend(process.env.RESEND_API_KEY);
+const SUPPORTED_LANGS = ["en", "es", "el", "no", "sv", "da", "nl", "fr", "pt", "it"];
 
 function buildPasswordRecoveryEmail({ lang = "en", resetLink }) {
   const copy = {
@@ -29,6 +30,56 @@ function buildPasswordRecoveryEmail({ lang = "en", resetLink }) {
         "Si no solicitaste este cambio, puedes ignorar este correo de forma segura. Por motivos de seguridad, este enlace caducará en 1 hora.",
       text: `Has solicitado restablecer la contraseña de tu cuenta de Ourios Analytics. Usa este enlace para crear una nueva (válido durante 1 hora): ${resetLink}`,
     },
+    el: {
+      subject: "Ανάκτηση Κωδικού - Ourios Analytics",
+      heading: "Αίτημα Επαναφοράς Κωδικού Πρόσβασης",
+      intro:
+        "Ζητήσατε επαναφορά του κωδικού πρόσβασης για τον λογαριασμό σας στο <strong>Ourios Analytics</strong>. Κάντε κλικ στο παρακάτω κουμπί για να ορίσετε έναν νέο με ασφάλεια:",
+      cta: "Επαναφορά Κωδικού",
+      footer:
+        "Εάν δεν ζητήσατε αυτήν την αλλαγή, μπορείτε να αγνοήσετε αυτό το email. Ο σύνδεσμος θα λήξει σε 1 ώρα για λόγους ασφαλείας.",
+      text: `Ζητήσατε επαναφορά του κωδικού πρόσβασης για τον λογαριασμό σας στο Ourios Analytics. Χρησιμοποιήστε αυτόν τον σύνδεσμο (ισχύει για 1 ώρα): ${resetLink}`,
+    },
+    no: {
+      subject: "Gjenoppretting av Passord - Ourios Analytics",
+      heading: "Forespørsel om Tilbakestilling av Passord",
+      intro:
+        "Du har bedt om å tilbakestille passordet for din <strong>Ourios Analytics</strong>-konto. Klikk på knappen nedenfor for å opprette et nytt passord:",
+      cta: "Tilbakestill Passord",
+      footer:
+        "Hvis du ikke ba om dette, kan du trygt ignorere denne e-posten. Lenken utløper om 1 time av sikkerhetsmessige årsaker.",
+      text: `Du har bedt om å tilbakestille passordet for din Ourios Analytics-konto. Bruk denne lenken (gyldig i 1 time): ${resetLink}`,
+    },
+    sv: {
+      subject: "Återställning av Lösenord - Ourios Analytics",
+      heading: "Begäran om Återställning av Lösenord",
+      intro:
+        "Du har begärt att återställa lösenordet för ditt <strong>Ourios Analytics</strong>-konto. Klicka på knappen nedan för att ange ett nytt lösenord:",
+      cta: "Återställ Lösenord",
+      footer:
+        "Om du inte har begärt detta kan du ignorera detta e-postmeddelande. Länken upphör att gälla om 1 timme av säkerhetsskäl.",
+      text: `Du har begärt att återställa lösenordet för ditt Ourios Analytics-konto. Använd denna länk (giltig i 1 timme): ${resetLink}`,
+    },
+    da: {
+      subject: "Gendannelse af Adgangskode - Ourios Analytics",
+      heading: "Anmodning om Nulstilling af Adgangskode",
+      intro:
+        "Du har anmodet om at nulstille adgangskoden til din <strong>Ourios Analytics</strong>-konto. Klik på knappen nedenfor for at oprette en ny:",
+      cta: "Nulstil Adgangskode",
+      footer:
+        "Hvis du ikke har anmodet om dette, kan du trygt ignorere denne e-mail. Dette link udløber om 1 time af sikkerhedsmæssige årsager.",
+      text: `Du har anmodet om at nulstille adgangskoden til din Ourios Analytics-konto. Brug dette link (gyldigt i 1 time): ${resetLink}`,
+    },
+    nl: {
+      subject: "Wachtwoord Herstellen - Ourios Analytics",
+      heading: "Verzoek om Wachtwoord te Resetten",
+      intro:
+        "U heeft verzocht om het wachtwoord van uw <strong>Ourios Analytics</strong>-account opnieuw in te stellen. Klik op de onderstaande knop om veilig een nieuw wachtwoord in te stellen:",
+      cta: "Wachtwoord Resetten",
+      footer:
+        "Als u dit niet heeft aangevraagd, kunt u deze e-mail veilig negeren. Deze link verloopt om veiligheidsredenen over 1 uur.",
+      text: `U heeft verzocht om het wachtwoord van uw Ourios Analytics-account opnieuw in te stellen. Gebruik deze link (1 uur geldig): ${resetLink}`,
+    },
     fr: {
       subject: "Récupération de Mot de Passe - Ourios Analytics",
       heading: "Demande de Réinitialisation du Mot de Passe",
@@ -38,6 +89,26 @@ function buildPasswordRecoveryEmail({ lang = "en", resetLink }) {
       footer:
         "Si vous n'êtes pas à l'origine de cette demande, vous pouvez ignorer cet e-mail. Ce lien expirera dans 1 heure pour des raisons de sécurité.",
       text: `Vous avez demandé la réinitialisation du mot de passe de votre compte Ourios Analytics. Utilisez ce lien pour en définir un nouveau (valable 1 heure) : ${resetLink}`,
+    },
+    pt: {
+      subject: "Recuperação de Palavra-passe - Ourios Analytics",
+      heading: "Pedido de Redefinição de Palavra-passe",
+      intro:
+        "Solicitou a redefinição da palavra-passe da sua conta <strong>Ourios Analytics</strong>. Clique no botão abaixo para definir uma nova em segurança:",
+      cta: "Redefinir Palavra-passe",
+      footer:
+        "Se não solicitou esta alteração, pode ignorar este email com segurança. Esta ligação expirará dentro de 1 hora por motivos de segurança.",
+      text: `Solicitou a redefinição da palavra-passe da sua conta Ourios Analytics. Utilize esta ligação (válida durante 1 hora): ${resetLink}`,
+    },
+    it: {
+      subject: "Recupero Password - Ourios Analytics",
+      heading: "Richiesta di Reimpostazione Password",
+      intro:
+        "Hai richiesto di reimpostare la password del tuo account <strong>Ourios Analytics</strong>. Clicca sul pulsante qui sotto per impostarne una nuova in sicurezza:",
+      cta: "Reimposta Password",
+      footer:
+        "Se non hai richiesto questa modifica, puoi ignorare questa email. Questo link scadrà tra 1 ora per motivi di sicurezza.",
+      text: `Hai richiesto di reimpostare la password del tuo account Ourios Analytics. Usa questo link (valido per 1 ora): ${resetLink}`,
     },
   };
 
@@ -70,9 +141,9 @@ export async function POST(req) {
     const email = body?.email;
     const cookieStore = await cookies();
     const cookieLang = cookieStore.get("ourios_lang")?.value;
-    const lang = ["en", "es", "fr"].includes(body?.lang)
+    const lang = SUPPORTED_LANGS.includes(body?.lang)
       ? body.lang
-      : ["en", "es", "fr"].includes(cookieLang)
+      : SUPPORTED_LANGS.includes(cookieLang)
       ? cookieLang
       : "en";
 

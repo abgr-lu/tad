@@ -192,9 +192,9 @@ export default function LandingPage() {
                 </span>
               </div>
 
-              <h1 className="text-3xl sm:text-5xl lg:text-[56px] font-[900] text-white leading-[1.08] tracking-tight drop-shadow-[0_4px_24px_rgba(0,0,0,0.6)]">
+              <h1 className="text-3xl sm:text-5xl lg:text-[56px] font-[900] text-white leading-[1.1] tracking-tight drop-shadow-[0_4px_24px_rgba(0,0,0,0.6)]">
                 {L.heroTitle1}{" "}
-                <span className="block mt-1 bg-gradient-to-r from-amber-200 via-amber-400 to-amber-500 bg-clip-text text-transparent">
+                <span className="block mt-1 pb-2 leading-[1.15] bg-gradient-to-r from-amber-200 via-amber-400 to-amber-500 bg-clip-text text-transparent">
                   {L.heroTitle2}
                 </span>
               </h1>
