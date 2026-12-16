@@ -126,7 +126,7 @@ const FLAGS = [
   },
 ];
 
-export default function LanguageSelector({ variant = "dark" }) {
+export default function LanguageSelector({ variant = "dark", dropUp = false }) {
   const { lang, changeLanguage } = useLanguage();
   const [open, setOpen] = useState(false);
   const dropdownRef = useRef(null);
@@ -147,6 +147,10 @@ export default function LanguageSelector({ variant = "dark" }) {
     variant === "light"
       ? "bg-slate-100 dark:bg-white/[0.06] border-slate-300 dark:border-blue-400/25 text-slate-800 dark:text-slate-100 hover:border-amber-400/60"
       : "bg-white/[0.06] border-white/15 text-slate-100 hover:border-amber-400/60 backdrop-blur-md";
+
+  const menuPositionClass = dropUp
+    ? "bottom-full mb-2 left-1/2 -translate-x-1/2 w-48"
+    : "top-full mt-2 right-0 w-44";
 
   return (
     <div ref={dropdownRef} className="relative inline-block text-left z-50">
@@ -173,7 +177,9 @@ export default function LanguageSelector({ variant = "dark" }) {
       </button>
 
       {open && (
-        <div className="absolute right-0 mt-2 w-44 rounded-2xl bg-[#09182E] border border-blue-400/30 shadow-[0_18px_40px_rgba(2,12,27,0.75)] py-1.5 z-50 max-h-80 overflow-y-auto">
+        <div
+          className={`absolute ${menuPositionClass} rounded-2xl bg-[#09182E] border border-blue-400/30 shadow-[0_18px_40px_rgba(2,12,27,0.75)] py-1.5 z-50 max-h-80 overflow-y-auto`}
+        >
           {FLAGS.map((item) => {
             const isActive = lang === item.code;
             return (

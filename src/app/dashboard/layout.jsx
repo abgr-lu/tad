@@ -280,7 +280,7 @@ export default function DashboardLayout({ children }) {
         {/* BLOQUE INFERIOR: IDIOMA, TEMA, PERFIL Y SIGN OUT */}
         <div className="border-t border-slate-200 dark:border-white/10 pt-4 mt-4 flex flex-col items-center gap-3">
           <div className="w-full flex justify-center">
-            <LanguageSelector variant="light" />
+            <LanguageSelector variant="light" dropUp />
           </div>
 
           <ThemeToggle
