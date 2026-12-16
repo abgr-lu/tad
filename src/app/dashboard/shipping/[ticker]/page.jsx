@@ -711,7 +711,7 @@ export default function ShippingCompanyDetailPage() {
               </span>
             </div>
 
-            <h1 className="text-xl sm:text-2xl md:text-3xl font-[900] tracking-tight text-white normal-case leading-tight break-words">
+            <h1 translate="no" className="notranslate text-xl sm:text-2xl md:text-3xl font-[900] tracking-tight text-white normal-case leading-tight break-words">
               {formatCompanyName(company.name)}{" "}
               <span className="text-amber-400 font-mono text-lg sm:text-2xl">
                 ({company.ticker})
@@ -1943,7 +1943,7 @@ export default function ShippingCompanyDetailPage() {
                 >
                   <div className="min-w-0 flex items-start sm:items-center gap-3">
                     <span
-                      className={`shrink-0 px-2.5 py-1 rounded-lg font-mono text-[11px] font-black border ${
+                      translate="no" className={`notranslate shrink-0 px-2.5 py-1 rounded-lg font-mono text-[11px] font-black border ${
                         item.is_important
                           ? "bg-amber-400/15 text-amber-700 dark:text-amber-300 border-amber-400/35"
                           : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-white/10"

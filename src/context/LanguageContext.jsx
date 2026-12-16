@@ -4070,21 +4070,141 @@ const TRANSLATIONS = {
   },
 };
 
+const PROTECTED_FINANCIAL_TERMS = [
+  "P / NAV",
+  "P/NAV",
+  "NTM",
+  "NAV",
+  "EBITDA",
+  "EBIT",
+  "PER",
+  "EV / EBITDA",
+  "EV/EBITDA",
+  "P / FCF",
+  "P/FCF",
+  "FCF",
+  "OCF",
+  "EPS",
+  "TCE",
+  "CAPEX",
+  "D&A",
+  "WC",
+  "AISC",
+  "SEC EDGAR",
+  "6-K",
+  "20-F",
+  "8-K",
+  "10-Q",
+  "10-K",
+  "SC 13D",
+  "SC 13G",
+  "VLCC",
+  "Suezmax",
+  "Aframax",
+  "LR2",
+  "LR1",
+  "MR",
+  "Handysize",
+  "Capesize",
+  "Panamax",
+  "Kamsarmax",
+  "Ultramax",
+  "Supramax",
+  "Newcastlemax",
+  "LNG",
+  "LPG",
+  "VLGC",
+  "MGC",
+  "FPSO",
+  "PSV",
+  "AHTS",
+  "CBM",
+  "TEU",
+  "FFE",
+];
+
+function detectBrowserLanguage() {
+  if (typeof navigator === "undefined") return "en";
+  const candidates =
+    Array.isArray(navigator.languages) && navigator.languages.length > 0
+      ? navigator.languages
+      : [navigator.language || navigator.userLanguage || ""];
+
+  for (const raw of candidates) {
+    const base = String(raw || "").trim().toLowerCase().split("-")[0];
+    const normalized = base === "nb" || base === "nn" ? "no" : base;
+    if (SUPPORTED_LANGS.includes(normalized)) {
+      return normalized;
+    }
+  }
+  return "en";
+}
+
 export function LanguageProvider({ children }) {
   const [lang, setLang] = useState("en");
 
+  // 1. Carga idioma guardado o autodetecta idioma del navegador en la primera visita
   useEffect(() => {
     const saved = localStorage.getItem("ourios_lang");
-    if (saved && SUPPORTED_LANGS.includes(saved)) {
-      setLang(saved);
+    const resolved =
+      saved && SUPPORTED_LANGS.includes(saved)
+        ? saved
+        : detectBrowserLanguage();
+
+    setLang(resolved);
+    if (typeof document !== "undefined") {
+      document.documentElement.lang = resolved;
     }
   }, []);
+
+  // 2. Protege tickers, trimestres y siglas financieras frente a traductores automáticos
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+
+    const markProtectedElements = () => {
+      const candidates = document.querySelectorAll(
+        "span, th, td, h1, h2, div[title]"
+      );
+
+      candidates.forEach((el) => {
+        if (el.getAttribute("translate") === "no") return;
+        if (el.children.length > 2) return;
+
+        const text = (el.textContent || "").trim();
+        if (!text || text.length > 65) return;
+
+        const isTickerLike = /^\(?[A-Z]{2,6}(\.[A-Z]{2})?\)?$/.test(text);
+        const isQuarterLike = /^Q[1-4](\s+\d{4}|\/\d{2})$/.test(text);
+        const hasFinancialTerm = PROTECTED_FINANCIAL_TERMS.some(
+          (term) =>
+            text === term ||
+            text.startsWith(`${term} `) ||
+            text.endsWith(` ${term}`) ||
+            text.includes(`(${term})`)
+        );
+
+        if (isTickerLike || isQuarterLike || hasFinancialTerm) {
+          el.setAttribute("translate", "no");
+          el.classList.add("notranslate");
+        }
+      });
+    };
+
+    markProtectedElements();
+    const observer = new MutationObserver(() => markProtectedElements());
+    observer.observe(document.body, { childList: true, subtree: true });
+
+    return () => observer.disconnect();
+  }, [lang]);
 
   const changeLanguage = (newLang) => {
     if (!SUPPORTED_LANGS.includes(newLang)) return;
     setLang(newLang);
     localStorage.setItem("ourios_lang", newLang);
     document.cookie = `ourios_lang=${newLang}; path=/; max-age=31536000; SameSite=Lax`;
+    if (typeof document !== "undefined") {
+      document.documentElement.lang = newLang;
+    }
   };
 
   const t = TRANSLATIONS[lang] || TRANSLATIONS.en;

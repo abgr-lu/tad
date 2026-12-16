@@ -153,7 +153,11 @@ export default function LanguageSelector({ variant = "dark", dropUp = false }) {
     : "top-full mt-2 right-0 w-44";
 
   return (
-    <div ref={dropdownRef} className="relative inline-block text-left z-50">
+    <div
+      ref={dropdownRef}
+      translate="no"
+      className="notranslate relative inline-block text-left z-50"
+    >
       <button
         type="button"
         onClick={() => setOpen((prev) => !prev)}

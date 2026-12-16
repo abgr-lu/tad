@@ -531,7 +531,7 @@ export default function ShippingClientDirectory({
 
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-3.5">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-black tracking-wider uppercase px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-[#050E1D] text-blue-700 dark:text-amber-300 border border-blue-200 dark:border-amber-400/30 font-mono shadow-inner shrink-0">
+                    <span translate="no" className="notranslate inline-flex items-center gap-1.5 text-xs font-black tracking-wider uppercase px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-[#050E1D] text-blue-700 dark:text-amber-300 border border-blue-200 dark:border-amber-400/30 font-mono shadow-inner shrink-0">
                       <span className={`w-1.5 h-1.5 rounded-full ${accent.dot}`} />
                       {tickerUpper}
                     </span>
@@ -583,7 +583,7 @@ export default function ShippingClientDirectory({
                   </div>
 
                   {/* Nombre propio de la naviera intacto */}
-                  <h2 className="text-base sm:text-[17px] font-extrabold text-slate-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-amber-300 transition-colors tracking-tight line-clamp-2 leading-snug">
+                  <h2 translate="no" className="notranslate text-base sm:text-[17px] font-extrabold text-slate-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-amber-300 transition-colors tracking-tight line-clamp-2 leading-snug">
                     {displayName}
                   </h2>
                 </div>
