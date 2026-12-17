@@ -42,7 +42,12 @@ export default async function ShippingDirectoryPage() {
         `SELECT ticker, name,
                 COALESCE(NULLIF(TRIM(currency), ''), 'USD') AS currency,
                 segment, share_price,
-                ((sec_cik IS NOT NULL AND TRIM(sec_cik) <> '') OR (newsweb_issuer_id IS NOT NULL AND TRIM(newsweb_issuer_id) <> '')) AS has_sec_alerts
+                (
+                  (sec_cik IS NOT NULL AND TRIM(sec_cik) <> '')
+                  OR (newsweb_issuer_id IS NOT NULL AND TRIM(newsweb_issuer_id) <> '')
+                  OR UPPER(TRIM(COALESCE(filing_source, ''))) IN ('NEWSWEB', 'BORSA_IT')
+                  OR UPPER(TRIM(ticker)) = 'DIS.MI'
+                ) AS has_sec_alerts
          FROM shipping_company_financials
          ORDER BY name ASC`
       ),
@@ -55,6 +60,7 @@ export default async function ShippingDirectoryPage() {
     ]);
 
     companies = compRes.rows || [];
+
     for (const row of alertsRes.rows || []) {
       initialAlerts[row.ticker] = {
         subscribed: true,
