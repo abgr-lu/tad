@@ -9,7 +9,6 @@ export async function POST(request) {
   try {
     const cookieStore = await cookies();
     const token = cookieStore.get("session_token")?.value;
-
     if (!token) {
       return NextResponse.json(
         { error: "Authentication required" },
@@ -67,7 +66,6 @@ export async function POST(request) {
         `DELETE FROM user_company_alerts WHERE user_id = $1`,
         [user.id]
       );
-
       return NextResponse.json({
         ok: true,
         subscribedTickers: [],
@@ -75,12 +73,13 @@ export async function POST(request) {
       });
     }
 
-    // Obtener todos los tickers elegibles (con sec_cik configurado)
+    // Obtener todos los tickers elegibles (SEC, Oslo Børs NewsWeb o Borsa Italiana)
     const eligibleRes = await query(
       `SELECT DISTINCT UPPER(TRIM(ticker)) AS ticker
        FROM shipping_company_financials
        WHERE (sec_cik IS NOT NULL AND TRIM(sec_cik) <> '')
-   OR (newsweb_issuer_id IS NOT NULL AND TRIM(newsweb_issuer_id) <> '')
+          OR (newsweb_issuer_id IS NOT NULL AND TRIM(newsweb_issuer_id) <> '')
+          OR filing_source = 'BORSA_IT'
        ORDER BY ticker ASC`
     );
 

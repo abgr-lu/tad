@@ -15,7 +15,7 @@ export async function GET(request, { params }) {
       return NextResponse.json({ error: "Missing ticker" }, { status: 400 });
     }
 
-    // 1. Comprobar si la empresa tiene cobertura de alertas (SEC o NewsWeb)
+    // 1. Comprobar si la empresa tiene cobertura de alertas (SEC, NewsWeb o Borsa Italiana)
     const compRes = await query(
       `SELECT ticker, sec_cik, newsweb_issuer_id, filing_source
        FROM shipping_company_financials
@@ -25,9 +25,14 @@ export async function GET(request, { params }) {
     );
 
     const company = compRes.rows?.[0] || null;
+    const filingSource =
+      company?.filing_source ||
+      (company?.newsweb_issuer_id ? "NEWSWEB" : "SEC");
+
     const hasSecCoverage = Boolean(
       (company?.sec_cik && String(company.sec_cik).trim() !== "") ||
-      (company?.newsweb_issuer_id && String(company.newsweb_issuer_id).trim() !== "")
+      (company?.newsweb_issuer_id && String(company.newsweb_issuer_id).trim() !== "") ||
+      filingSource === "BORSA_IT"
     );
 
     // 2. Obtener los últimos 20 comunicados oficiales con fechas limpias (YYYY-MM-DD)
@@ -95,7 +100,7 @@ export async function GET(request, { params }) {
     return NextResponse.json({
       ok: true,
       ticker: cleanTicker,
-      filingSource: company?.filing_source || (company?.newsweb_issuer_id ? "NEWSWEB" : "SEC"),
+      filingSource,
       hasSecCoverage,
       filings: filingsRes.rows || [],
       alert,
