@@ -29,21 +29,21 @@ export async function GET(request, { params }) {
       (company?.newsweb_issuer_id && String(company.newsweb_issuer_id).trim() !== "")
     );
 
-    // 2. Obtener los últimos 20 comunicados oficiales guardados para este ticker
+    // 2. Obtener los últimos 20 comunicados oficiales con fechas limpias (YYYY-MM-DD)
     const filingsRes = await query(
       `SELECT
          id,
          ticker,
          accession_number,
          form_type,
-         filing_date,
-         report_date,
+         TO_CHAR(filing_date, 'YYYY-MM-DD') AS filing_date,
+         TO_CHAR(report_date, 'YYYY-MM-DD') AS report_date,
          title,
          document_url,
          is_important
        FROM company_filings
        WHERE UPPER(ticker) = UPPER($1)
-       ORDER BY filing_date DESC, id DESC
+       ORDER BY company_filings.filing_date DESC, id DESC
        LIMIT 20`,
       [cleanTicker]
     );

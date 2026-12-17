@@ -17,6 +17,11 @@ function buildInitialTceMap(comp) {
   return initial;
 }
 
+function formatFilingDate(rawDate) {
+  if (!rawDate) return "";
+  return String(rawDate).slice(0, 10);
+}
+
 function formatShortQuarter(qStr) {
   if (!qStr) return "Q1";
   const parts = String(qStr).trim().split(/\s+/);
@@ -1982,12 +1987,13 @@ export default function ShippingCompanyDetailPage() {
                         <span>
                           {isEs ? "Presentado:" : "Filed:"}{" "}
                           <strong className="text-slate-700 dark:text-slate-300">
-                            {item.filing_date}
+                            {formatFilingDate(item.filing_date)}
                           </strong>
                         </span>
                         {item.report_date && (
                           <span>
-                            • {isEs ? "Periodo:" : "Period:"} {item.report_date}
+                            • {isEs ? "Periodo:" : "Period:"}{" "}
+                            {formatFilingDate(item.report_date)}
                           </span>
                         )}
                       </div>
