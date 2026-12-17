@@ -21,15 +21,15 @@ async function fetchNewsWebFilings(ticker, issuerId) {
   if (!cleanIssuerId) return [];
 
   const fromDate = getCutoffDateStr(LOOKBACK_DAYS);
-  const url = `https://newsweb.oslobors.no/api/v1/messages?issuerId=${encodeURIComponent(
+  const toDate = new Date().toISOString().slice(0, 10);
+  const apiUrl = `https://api3.oslo.oslobors.no/v1/newsreader/list?category=&issuer=${encodeURIComponent(
     cleanIssuerId
-  )}&fromDate=${fromDate}&size=25`;
+  )}&fromDate=${fromDate}&toDate=${toDate}&market=&messageTitle=`;
 
-  const res = await fetch(url, {
+  const res = await fetch(apiUrl, {
     headers: {
-      "User-Agent":
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
       Accept: "application/json",
+      "User-Agent": "OuriosAnalytics/1.0 (info@ouriosanalytics.com)",
     },
     cache: "no-store",
   });
@@ -39,7 +39,9 @@ async function fetchNewsWebFilings(ticker, issuerId) {
   }
 
   const data = await res.json();
-  const messages = Array.isArray(data?.messages)
+  const messages = Array.isArray(data?.data?.messages)
+    ? data.data.messages
+    : Array.isArray(data?.messages)
     ? data.messages
     : Array.isArray(data)
     ? data
