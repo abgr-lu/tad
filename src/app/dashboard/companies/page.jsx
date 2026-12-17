@@ -30,7 +30,6 @@ export default function CompaniesDashboard() {
   const [loading, setLoading] = useState(true);
   const [downloadingFile, setDownloadingFile] = useState(null);
   const [activeSector, setActiveSector] = useState("Tankers");
-
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [isAuthorized, setIsAuthorized] = useState(false);
 
@@ -59,7 +58,6 @@ export default function CompaniesDashboard() {
         setCheckingAuth(false);
       }
     };
-
     verifyAccess();
   }, []);
 
@@ -142,7 +140,6 @@ export default function CompaniesDashboard() {
         }
         return;
       }
-
       const blob = await res.blob();
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -257,7 +254,6 @@ export default function CompaniesDashboard() {
               {E.subtitle}
             </p>
           </div>
-
           <div className="inline-flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-white/[0.04] border border-white/10 text-[11px] font-bold text-slate-200 self-start sm:self-center shrink-0">
             <Icons.Spreadsheet />
             <span>{E.suiteActive}</span>
@@ -290,7 +286,6 @@ export default function CompaniesDashboard() {
             );
           })}
         </div>
-
         <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-white dark:bg-[#0B192E] border border-slate-200 dark:border-blue-400/20 text-[11px] font-semibold text-slate-600 dark:text-slate-300 w-fit">
           <span>{E.categoryLabel}</span>
           <strong className={sectorAccent.labelColor}>
@@ -307,13 +302,82 @@ export default function CompaniesDashboard() {
         </div>
       </div>
 
-      {/* TABLA PRINCIPAL */}
+      {/* CONTENEDOR PRINCIPAL: TARJETAS EN MÓVIL + TABLA EN ESCRITORIO */}
       <div className="relative overflow-hidden bg-white dark:bg-gradient-to-b dark:from-[#0D1D35] dark:to-[#081324] border border-slate-200 dark:border-blue-400/25 rounded-2xl shadow-[0_14px_35px_rgba(2,12,27,0.4)]">
         <div
           className={`absolute inset-x-10 top-0 h-[2px] bg-gradient-to-r from-transparent ${sectorAccent.topBar} to-transparent pointer-events-none`}
         />
-        <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-left min-w-[720px]">
+
+        {/* VISTA MÓVIL (TARJETAS SIN SCROLL HORIZONTAL) */}
+        <div className="md:hidden divide-y divide-slate-200/80 dark:divide-slate-800/70">
+          {data.length > 0 ? (
+            data.map((company) => (
+              <div key={company.id} className="p-4 space-y-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="inline-flex items-start gap-2 font-extrabold text-slate-900 dark:text-white tracking-tight text-sm leading-snug">
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full shrink-0 mt-1.5 ${sectorAccent.dot}`}
+                    />
+                    <span>{company.name}</span>
+                  </div>
+                  <span className="font-mono text-[11px] inline-flex items-center px-2 py-0.5 rounded-lg bg-blue-50 dark:bg-[#050E1D] text-blue-700 dark:text-amber-300 border border-blue-200 dark:border-amber-400/30 font-black tracking-wider shrink-0">
+                    {company.ticket_1 || "-"}
+                  </span>
+                </div>
+
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-block px-2 py-1 rounded-lg bg-slate-100 dark:bg-white/[0.04] text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-white/10 font-mono text-[11px] font-semibold tracking-tight">
+                    {formatDate(company.created_at)}
+                  </span>
+
+                  {company.excel_path ? (
+                    <button
+                      type="button"
+                      onClick={() => handleDownload(company.excel_path)}
+                      disabled={downloadingFile === company.excel_path}
+                      className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-[11px] font-black tracking-wider uppercase bg-gradient-to-r from-emerald-500 via-emerald-400 to-teal-400 text-slate-950 shadow-[0_4px_15px_rgba(16,185,129,0.25)] disabled:opacity-50 transition-all cursor-pointer shrink-0"
+                    >
+                      {downloadingFile === company.excel_path ? (
+                        <>
+                          <span className="inline-block animate-spin rounded-full h-3.5 w-3.5 border-2 border-slate-950 border-t-transparent" />
+                          <span>{E.downloadingBtn}</span>
+                        </>
+                      ) : (
+                        <>
+                          <Icons.Download />
+                          <span>{E.downloadBtn}</span>
+                        </>
+                      )}
+                    </button>
+                  ) : (
+                    <span className="inline-block px-3 py-1.5 rounded-xl text-[10px] font-black tracking-widest uppercase bg-slate-100 dark:bg-white/[0.04] text-slate-400 border border-slate-200 dark:border-white/10 shrink-0">
+                      {E.comingSoonBtn}
+                    </span>
+                  )}
+                </div>
+              </div>
+            ))
+          ) : (
+            <div className="py-12 px-4 text-center">
+              {loading ? (
+                <div className="flex flex-col items-center gap-2.5">
+                  <span className="inline-block animate-spin rounded-full h-6 w-6 border-2 border-amber-400 border-t-transparent" />
+                  <span className="text-xs text-slate-500 dark:text-slate-400 font-mono tracking-wider uppercase">
+                    {E.queryingVault}
+                  </span>
+                </div>
+              ) : (
+                <span className="text-xs text-slate-500 dark:text-slate-400 font-mono tracking-wider uppercase">
+                  {E.noRecordsFor} {activeSector === "DB" ? "Dry Bulk" : activeSector}.
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* VISTA ESCRITORIO (TABLA ORIGINAL) */}
+        <div className="hidden md:block overflow-x-auto">
+          <table className="w-full border-collapse text-left min-w-[680px]">
             <thead>
               <tr className="bg-slate-100 dark:bg-[#050E1C] border-b border-slate-200 dark:border-blue-400/20 text-[10px] sm:text-[11px] font-black tracking-[0.14em] text-slate-500 dark:text-slate-300 uppercase">
                 <th className="py-4 px-6 text-slate-800 dark:text-white">{E.colCompany}</th>
@@ -337,19 +401,16 @@ export default function CompaniesDashboard() {
                         <span>{company.name}</span>
                       </div>
                     </td>
-
                     <td className="py-4 px-6 font-mono text-xs">
                       <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-[#050E1D] text-blue-700 dark:text-amber-300 border border-blue-200 dark:border-amber-400/30 font-black tracking-wider">
                         {company.ticket_1 || "-"}
                       </span>
                     </td>
-
                     <td className="py-4 px-6 font-mono text-xs">
                       <span className="inline-block px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-white/[0.04] text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-white/10 font-semibold tracking-tight">
                         {formatDate(company.created_at)}
                       </span>
                     </td>
-
                     <td className="py-4 px-6 text-right">
                       {company.excel_path ? (
                         <button
