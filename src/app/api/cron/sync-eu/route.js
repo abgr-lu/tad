@@ -18,16 +18,16 @@ function isSpanishUser(country) {
   ].some((k) => c.includes(k));
 }
 
-function classifyNewsWebMessage(title = "", category = "") {
-  const text = `${title} ${category}`.toLowerCase();
+function classifyNewsWebMessage(title = "", categoryName = "") {
+  const text = `${title} ${categoryName}`.toLowerCase();
 
-  // Relevantes (KEY)
   if (
     text.includes("quarter") ||
     text.includes("q1 ") || text.includes("q2 ") || text.includes("q3 ") || text.includes("q4 ") ||
     text.includes("annual report") ||
     text.includes("financial report") ||
     text.includes("results") ||
+    text.includes("trading update") ||
     text.includes("dividend") ||
     text.includes("inside information") ||
     text.includes("merger") ||
@@ -45,70 +45,15 @@ function classifyNewsWebMessage(title = "", category = "") {
     return { formType: "MAJOR_SH", isImportant: true };
   }
 
-  if (text.includes("mandatory notification of trade") || text.includes("primary insider")) {
-    return { formType: "INSIDER", isImportant: false };
-  }
-
-  if (text.includes("share buyback") || text.includes("treasury shares")) {
+  if (text.includes("share buyback") || text.includes("buy back") || text.includes("own shares") || text.includes("treasury shares")) {
     return { formType: "BUYBACK", isImportant: true };
   }
 
-  return { formType: "NOTICE", isImportant: false };
-}
-
-function decodeHtmlEntities(str = "") {
-  return String(str || "")
-    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/<[^>]+>/g, "")
-    .trim();
-}
-
-function parseNewsWebRss(xmlText = "", maxItems = 20) {
-  const items = [];
-  const itemRegex = /<item>([\s\S]*?)<\/item>/gi;
-  let match;
-
-  while ((match = itemRegex.exec(xmlText)) !== null && items.length < maxItems) {
-    const block = match[1];
-    const titleMatch = block.match(/<title>([\s\S]*?)<\/title>/i);
-    const linkMatch = block.match(/<link>([\s\S]*?)<\/link>/i);
-    const pubDateMatch = block.match(/<pubDate>([\s\S]*?)<\/pubDate>/i);
-    const guidMatch = block.match(/<guid[^>]*>([\s\S]*?)<\/guid>/i);
-    const categoryMatch = block.match(/<category[^>]*>([\s\S]*?)<\/category>/i);
-
-    const title = decodeHtmlEntities(titleMatch?.[1] || "");
-    const link = decodeHtmlEntities(linkMatch?.[1] || "");
-    const guid = decodeHtmlEntities(guidMatch?.[1] || link);
-    const category = decodeHtmlEntities(categoryMatch?.[1] || "");
-    const rawDate = pubDateMatch?.[1] ? new Date(pubDateMatch[1]) : new Date();
-    const filingDate = Number.isNaN(rawDate.getTime())
-      ? new Date().toISOString().slice(0, 10)
-      : rawDate.toISOString().slice(0, 10);
-
-    // Extraer ID único de NewsWeb para evitar duplicados
-    const idFromUrl = link.match(/message\/(\d+)/i)?.[1] || guid.replace(/[^a-zA-Z0-9_-]/g, "").slice(-24);
-    const accessionNumber = `NW-${idFromUrl}`;
-
-    if (title && link) {
-      const { formType, isImportant } = classifyNewsWebMessage(title, category);
-      items.push({
-        accessionNumber,
-        formType,
-        filingDate,
-        reportDate: null,
-        title: title.slice(0, 300),
-        documentUrl: link,
-        isImportant,
-      });
-    }
+  if (text.includes("mandatory notification of trade") || text.includes("managers' transaction") || text.includes("primary insider")) {
+    return { formType: "INSIDER", isImportant: false };
   }
 
-  return items;
+  return { formType: "NOTICE", isImportant: false };
 }
 
 async function sendFilingEmail({ to, isEs, companyName, ticker, filing }) {
@@ -196,7 +141,7 @@ export async function GET(request) {
        FROM shipping_company_financials
        WHERE filing_source = 'NEWSWEB'
          AND newsweb_issuer_id IS NOT NULL
-         AND TRIM(newsweb_issuer_id) <> ''
+         AND TRIM(newsweb_issuer_id) ~ '^[0-9]+$'
          ${singleTicker ? "AND UPPER(ticker) = $1" : ""}
        ORDER BY ticker ASC`,
       singleTicker ? [singleTicker] : []
@@ -209,21 +154,35 @@ export async function GET(request) {
 
     for (const comp of companies) {
       const ticker = String(comp.ticker).trim().toUpperCase();
-      const nwCode = String(comp.newsweb_issuer_id).trim().toUpperCase();
+      const issuerId = String(comp.newsweb_issuer_id).trim();
 
-      // Comprobar si ya existen registros para este ticker (si es 0 => initial_seed silencioso)
       const countRes = await query(
         `SELECT COUNT(*)::int AS cnt FROM company_filings WHERE UPPER(ticker) = $1`,
         [ticker]
       );
       const isInitialSeed = (countRes.rows?.[0]?.cnt || 0) === 0;
 
-      const rssUrl = `https://newsweb.oslobors.no/rss?issuer=${encodeURIComponent(nwCode)}`;
+      const nowDate = new Date();
+      const from = new Date(nowDate);
+      from.setDate(from.getDate() - 180); // últimos 6 meses
+      const to = new Date(nowDate);
+      to.setDate(to.getDate() + 1); // margen por zona horaria
+
+      const fromDate = from.toISOString().slice(0, 10);
+      const toDate = to.toISOString().slice(0, 10);
+
+      const apiUrl = `https://api3.oslo.oslobors.no/v1/newsreader/list?category=&issuer=${encodeURIComponent(
+        issuerId
+      )}&fromDate=${fromDate}&toDate=${toDate}&market=&messageTitle=`;
+
       let filings = [];
 
       try {
-        const res = await fetch(rssUrl, {
-          headers: { "User-Agent": "OuriosAnalytics/1.0 (info@ouriosanalytics.com)" },
+        const res = await fetch(apiUrl, {
+          headers: {
+            Accept: "application/json",
+            "User-Agent": "OuriosAnalytics/1.0 (info@ouriosanalytics.com)",
+          },
           cache: "no-store",
         });
 
@@ -232,8 +191,35 @@ export async function GET(request) {
           continue;
         }
 
-        const xmlText = await res.text();
-        filings = parseNewsWebRss(xmlText, 20);
+        const json = await res.json();
+        const messages = json?.data?.messages || [];
+
+        filings = messages
+          .slice(0, 20)
+          .map((m) => {
+            const msgId = m.id || m.messageId || m.newsId;
+            const title = String(m.title || "").trim();
+            const categoryName = Array.isArray(m.category)
+              ? m.category.map((c) => c.category_en || c.category_no || "").join(" ")
+              : String(m.category?.category_en || m.category?.name || m.category || "");
+            const rawDate = m.publishedTime || m.published || m.date;
+            const parsedDate = rawDate ? new Date(rawDate) : new Date();
+            const filingDate = Number.isNaN(parsedDate.getTime())
+              ? new Date().toISOString().slice(0, 10)
+              : parsedDate.toISOString().slice(0, 10);
+            const { formType, isImportant } = classifyNewsWebMessage(title, categoryName);
+
+            return {
+              accessionNumber: `NW-${msgId}`,
+              formType,
+              filingDate,
+              reportDate: null,
+              title: title.slice(0, 300),
+              documentUrl: `https://newsweb.oslobors.no/message/${msgId}`,
+              isImportant,
+            };
+          })
+          .filter((f) => f.accessionNumber !== "NW-undefined" && f.title);
       } catch (fetchErr) {
         summary.push({ ticker, error: fetchErr.message });
         continue;
@@ -257,7 +243,6 @@ export async function GET(request) {
           totalNewFilings++;
 
           if (!isInitialSeed) {
-            // Buscar suscriptores activos para este ticker
             const subsRes = await query(
               `SELECT u.email, u.country, u.super, u.premium, u.subscription_ends_at,
                       u.shipping_access, u.has_shipping, u.shipping_ends_at, u.shipping_expires_at,
@@ -308,6 +293,10 @@ export async function GET(request) {
       summary.push({
         ticker,
         mode: isInitialSeed ? "initial_seed" : "incremental",
+        issuerId,
+        fromDate,
+        toDate,
+        messagesFound: filings.length,
         inserted,
         emailsSent,
       });
