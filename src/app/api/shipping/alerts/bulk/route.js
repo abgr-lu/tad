@@ -79,7 +79,8 @@ export async function POST(request) {
     const eligibleRes = await query(
       `SELECT DISTINCT UPPER(TRIM(ticker)) AS ticker
        FROM shipping_company_financials
-       WHERE sec_cik IS NOT NULL AND TRIM(sec_cik) <> ''
+       WHERE (sec_cik IS NOT NULL AND TRIM(sec_cik) <> '')
+   OR (newsweb_issuer_id IS NOT NULL AND TRIM(newsweb_issuer_id) <> '')
        ORDER BY ticker ASC`
     );
 
