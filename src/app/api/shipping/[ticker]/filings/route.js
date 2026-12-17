@@ -1,5 +1,6 @@
 // src/app/api/shipping/[ticker]/filings/route.js
 import { NextResponse } from "next/server";
+import { cookies } from "next/headers";
 import { query } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
@@ -48,12 +49,56 @@ export async function GET(request, { params }) {
       [cleanTicker]
     );
 
+    // 3. Comprobar sesión del usuario y si tiene activada la alerta para este ticker
+    let alert = {
+      authenticated: false,
+      subscribed: false,
+      onlyImportant: true,
+    };
+
+    try {
+      const cookieStore = await cookies();
+      const token = cookieStore.get("session_token")?.value;
+
+      if (token) {
+        const sessionRes = await query(
+          `SELECT u.id
+           FROM users u
+           JOIN sessions s ON u.id = s.user_id
+           WHERE s.session_token = $1
+           LIMIT 1`,
+          [token]
+        );
+        const user = sessionRes.rows?.[0];
+
+        if (user) {
+          alert.authenticated = true;
+
+          const alertRes = await query(
+            `SELECT only_important
+             FROM user_company_alerts
+             WHERE user_id = $1 AND UPPER(TRIM(ticker)) = UPPER($2)
+             LIMIT 1`,
+            [user.id, cleanTicker]
+          );
+
+          if (alertRes.rows?.length > 0) {
+            alert.subscribed = true;
+            alert.onlyImportant = Boolean(alertRes.rows[0].only_important);
+          }
+        }
+      }
+    } catch (authErr) {
+      console.error("Error comprobando alerta de usuario:", authErr);
+    }
+
     return NextResponse.json({
       ok: true,
       ticker: cleanTicker,
       filingSource: company?.filing_source || (company?.newsweb_issuer_id ? "NEWSWEB" : "SEC"),
       hasSecCoverage,
       filings: filingsRes.rows || [],
+      alert,
     });
   } catch (error) {
     console.error("Error en GET /api/shipping/[ticker]/filings:", error);
