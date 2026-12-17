@@ -37,7 +37,9 @@ export async function GET(request, { params }) {
       ),
     ]);
 
-    const hasSecCoverage = Boolean(compRes.rows?.[0]?.sec_cik)|| compRes.rows?.[0]?.newsweb_issuer_id);
+    const hasSecCoverage = Boolean(
+  compRes.rows?.[0]?.sec_cik || compRes.rows?.[0]?.newsweb_issuer_id
+);
 
     // 2. Comprobar estado de alerta si el usuario tiene sesión activa
     let alertState = {
