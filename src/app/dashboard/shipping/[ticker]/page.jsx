@@ -93,7 +93,6 @@ function getSliderConfig(vessel, companySegment = "") {
     normalizedType.includes("fso") ||
     normalizedType.includes("rig") ||
     normalizedType.includes("flng");
-
   const maxDaily = isOffshoreOrHighRate
     ? 1000000
     : normalizedType.includes("aframax") ||
@@ -101,7 +100,6 @@ function getSliderConfig(vessel, companySegment = "") {
       normalizedType.includes("lng")
     ? 300000
     : 200000;
-
   return {
     isVolumeUnit: false,
     isCbmUnit: false,
@@ -135,9 +133,10 @@ export default function ShippingCompanyDetailPage() {
   const [activeSimulatorQuarter, setActiveSimulatorQuarter] = useState("");
   const [mobileTableQuarter, setMobileTableQuarter] = useState("");
 
-  // Estados para Informes SEC EDGAR y Alertas por Email
+  // Estados para Informes SEC EDGAR / Oslo Børs NewsWeb y Alertas por Email
   const [filings, setFilings] = useState([]);
   const [hasSecCoverage, setHasSecCoverage] = useState(false);
+  const [filingSource, setFilingSource] = useState("SEC");
   const [loadingFilings, setLoadingFilings] = useState(true);
   const [filingsFilter, setFilingsFilter] = useState("important"); // "important" | "all"
   const [alertState, setAlertState] = useState({
@@ -149,6 +148,8 @@ export default function ShippingCompanyDetailPage() {
   const [savingAlert, setSavingAlert] = useState(false);
   const [alertFeedback, setAlertFeedback] = useState("");
   const alertMenuRef = useRef(null);
+
+  const isNewsWeb = filingSource === "NEWSWEB";
 
   useEffect(() => {
     const handleOutside = (e) => {
@@ -168,12 +169,10 @@ export default function ShippingCompanyDetailPage() {
       setLoadingDb(true);
       setNotFound(false);
       setCompany(null);
-
       try {
         const res = await fetch(`/api/shipping/${tickerParam}`, {
           cache: "no-store",
         });
-
         if (res.ok) {
           const dbData = await res.json();
           if (isMounted && dbData && dbData.foundInDb) {
@@ -187,7 +186,6 @@ export default function ShippingCompanyDetailPage() {
             return;
           }
         }
-
         if (isMounted) {
           setNotFound(true);
           setLoadingDb(false);
@@ -210,6 +208,7 @@ export default function ShippingCompanyDetailPage() {
         if (res.ok && isMounted) {
           const json = await res.json();
           setHasSecCoverage(Boolean(json.hasSecCoverage));
+          setFilingSource(json.filingSource || "SEC");
           setFilings(Array.isArray(json.filings) ? json.filings : []);
           if (json.alert) {
             setAlertState({
@@ -223,7 +222,7 @@ export default function ShippingCompanyDetailPage() {
           }
         }
       } catch (err) {
-        console.error("Error cargando informes SEC:", err);
+        console.error("Error cargando informes oficiales:", err);
       } finally {
         if (isMounted) setLoadingFilings(false);
       }
@@ -241,14 +240,12 @@ export default function ShippingCompanyDetailPage() {
     if (!tickerParam || savingAlert) return;
     setSavingAlert(true);
     setAlertFeedback("");
-
     try {
       const res = await fetch(`/api/shipping/${tickerParam}/alert`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ enabled, onlyImportant }),
       });
-
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.ok) {
         setAlertState((prev) => ({
@@ -377,14 +374,12 @@ export default function ShippingCompanyDetailPage() {
     let rollingDebt = company.totalDebt;
     let rollingCash = company.cashAndEquivalents;
     let prevQuarterDividendPerShareUsd = company.dividendQ0 || 0;
-
     const dbPolicy = (company.dividendPolicy || "fixed").toLowerCase();
     const dbRatio = Number(company.dividendPayoutRatio) || 0;
     const otherRevenuesQ = Number(company.otherRevenues) || 0;
     const quarterlyDa = Number(company.daQ) || 0;
     const workingCap = Number(company.workingCapital) || 0;
     const scrubbersVal = Number(company.scrubbersValue) || 0;
-
     const q1Key = quarters[0];
     const rawFleetQ1 =
       q1Key &&
@@ -710,14 +705,15 @@ export default function ShippingCompanyDetailPage() {
                 {stockCurrency}
               </span>
             </div>
-
-            <h1 translate="no" className="notranslate text-xl sm:text-2xl md:text-3xl font-[900] tracking-tight text-white normal-case leading-tight break-words">
+            <h1
+              translate="no"
+              className="notranslate text-xl sm:text-2xl md:text-3xl font-[900] tracking-tight text-white normal-case leading-tight break-words"
+            >
               {formatCompanyName(company.name)}{" "}
               <span className="text-amber-400 font-mono text-lg sm:text-2xl">
                 ({company.ticker})
               </span>
             </h1>
-
             {isNonUsd && (
               <div className="mt-2.5 inline-flex flex-wrap items-center gap-2 px-3 py-1 rounded-lg bg-amber-400/10 border border-amber-400/30 text-amber-200 text-[11px] font-semibold">
                 <span>
@@ -733,9 +729,9 @@ export default function ShippingCompanyDetailPage() {
             )}
           </div>
 
-          {/* BOTONES DE ACCIÓN EN CABECERA: ALERTA EMAIL SEC + VOLVER */}
+          {/* BOTONES DE ACCIÓN EN CABECERA: ALERTA EMAIL (SEC / OSLO BØRS) + VOLVER */}
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            {hasSecCoverage && alertState.authenticated && (
+            {hasSecCoverage && (
               <div ref={alertMenuRef} className="relative">
                 <button
                   type="button"
@@ -766,17 +762,22 @@ export default function ShippingCompanyDetailPage() {
                       ? isEs
                         ? "Alertas Activas"
                         : "Alerts Active"
+                      : isNewsWeb
+                      ? isEs
+                        ? "Alertas Oslo Børs"
+                        : "Oslo Børs Alerts"
                       : isEs
                       ? "Alertas SEC"
                       : "SEC Alerts"}
                   </span>
                 </button>
-
                 {alertMenuOpen && (
                   <div className="absolute left-0 sm:left-auto sm:right-0 mt-2 w-[min(19rem,calc(100vw-2.5rem))] sm:w-72 rounded-2xl bg-[#09182E] border border-blue-400/35 shadow-[0_20px_50px_rgba(2,12,27,0.85)] p-4 z-50 space-y-3">
                     <div className="flex items-center justify-between border-b border-white/10 pb-2">
                       <span className="text-[11px] font-black uppercase tracking-wider text-white">
-                        {isEs ? `Alertas Email · ${company.ticker}` : `Email Alerts · ${company.ticker}`}
+                        {isEs
+                          ? `Alertas Email · ${company.ticker}`
+                          : `Email Alerts · ${company.ticker}`}
                       </span>
                       {alertFeedback && (
                         <span className="text-[10px] font-bold text-emerald-400">
@@ -784,13 +785,15 @@ export default function ShippingCompanyDetailPage() {
                         </span>
                       )}
                     </div>
-
                     <p className="text-[11px] text-slate-300 leading-relaxed">
-                      {isEs
+                      {isNewsWeb
+                        ? isEs
+                          ? "Recibe un email automático cada vez que se publique un comunicado oficial en Oslo Børs / NewsWeb."
+                          : "Receive an automatic email whenever an official notice is published on Oslo Børs / NewsWeb."
+                        : isEs
                         ? "Recibe un email automático cada vez que se publique un informe oficial en la SEC."
                         : "Receive an automatic email whenever an official SEC filing is published."}
                     </p>
-
                     <div className="space-y-2">
                       <button
                         type="button"
@@ -817,10 +820,11 @@ export default function ShippingCompanyDetailPage() {
                               : "text-slate-400"
                           }`}
                         >
-                          6-K, 20-F, 8-K, 10-Q, 10-K, SC 13D/G
+                          {isNewsWeb
+                            ? "NEWSWEB, BUYBACK, MAJOR_SH"
+                            : "6-K, 20-F, 8-K, 10-Q, 10-K, SC 13D/G"}
                         </span>
                       </button>
-
                       <button
                         type="button"
                         disabled={savingAlert}
@@ -833,7 +837,13 @@ export default function ShippingCompanyDetailPage() {
                       >
                         <div className="flex items-center justify-between">
                           <span>
-                            {isEs ? "Todos los informes SEC" : "All SEC filings"}
+                            {isNewsWeb
+                              ? isEs
+                                ? "Todos los comunicados"
+                                : "All official notices"
+                              : isEs
+                              ? "Todos los informes SEC"
+                              : "All SEC filings"}
                           </span>
                           {alertState.subscribed && !alertState.onlyImportant && (
                             <span className="text-[10px] font-black">✓</span>
@@ -846,13 +856,16 @@ export default function ShippingCompanyDetailPage() {
                               : "text-slate-400"
                           }`}
                         >
-                          {isEs
+                          {isNewsWeb
+                            ? isEs
+                              ? "Incluye insider trades y avisos rutinarios"
+                              : "Includes insider trades & routine notices"
+                            : isEs
                             ? "Incluye Form 4, prospectos y avisos menores"
                             : "Includes Form 4, prospectuses & routine notices"}
                         </span>
                       </button>
                     </div>
-
                     {alertState.subscribed && (
                       <button
                         type="button"
@@ -867,7 +880,6 @@ export default function ShippingCompanyDetailPage() {
                 )}
               </div>
             )}
-
             <Link
               href="/dashboard/shipping"
               className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 sm:py-2 rounded-xl bg-white/[0.05] hover:bg-amber-400 text-slate-200 hover:text-slate-950 border border-white/15 hover:border-amber-300 text-xs font-extrabold uppercase tracking-wider transition-all shrink-0 cursor-pointer"
@@ -961,7 +973,6 @@ export default function ShippingCompanyDetailPage() {
             {S.resetRates}
           </button>
         </div>
-
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 mr-1">
             {S.targetQuarter}
@@ -987,7 +998,6 @@ export default function ShippingCompanyDetailPage() {
             );
           })}
         </div>
-
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4 pt-1">
           {(company.vesselTypes || []).map((vessel) => {
             const defaultRateForQ = vessel.defaultTceByQuarter?.[activeSimulatorQuarter] ?? 0;
@@ -1526,7 +1536,10 @@ export default function ShippingCompanyDetailPage() {
                         key={q}
                         className="py-2.5 px-2 text-right font-bold text-slate-900 dark:text-white whitespace-nowrap"
                       >
-                        {formatSharePrice(modelResults.byQuarter[q]?.navPerShare || 0, stockCurrency)}
+                        {formatSharePrice(
+                          modelResults.byQuarter[q]?.navPerShare || 0,
+                          stockCurrency
+                        )}
                       </td>
                     ))}
                     <td className="py-2.5 px-3 text-right font-bold bg-amber-400/[0.06] border-l border-amber-400/10 text-slate-900 dark:text-white whitespace-nowrap">
@@ -1551,7 +1564,10 @@ export default function ShippingCompanyDetailPage() {
                   </td>
                 ))}
                 <td className="py-2.5 px-3 text-right font-bold bg-amber-400/[0.06] border-l border-amber-400/10 text-slate-900 dark:text-white whitespace-nowrap">
-                  {formatSharePrice(modelResults.ntm.ntmDividendsDeclaredPerShare, stockCurrency)}
+                  {formatSharePrice(
+                    modelResults.ntm.ntmDividendsDeclaredPerShare,
+                    stockCurrency
+                  )}
                 </td>
               </tr>
               {showNav && (
@@ -1874,29 +1890,35 @@ export default function ShippingCompanyDetailPage() {
       </div>
 
       {/* =====================================================================
-          SECCIÓN DE INFORMES OFICIALES SEC EDGAR (SOLO SI TIENE COBERTURA SEC)
+          SECCIÓN DE INFORMES OFICIALES (SEC EDGAR / OSLO BØRS NEWSWEB)
          ===================================================================== */}
       {hasSecCoverage && (
         <div className="relative overflow-hidden bg-white dark:bg-gradient-to-b dark:from-[#0D1D35] dark:to-[#081324] border border-slate-200 dark:border-blue-400/25 rounded-2xl p-4 sm:p-6 shadow-[0_14px_35px_rgba(2,12,27,0.4)] space-y-4">
           <div className="absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-amber-400/60 to-transparent pointer-events-none" />
-
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 dark:border-white/10 pb-4">
             <div>
               <div className="flex items-center gap-2">
                 <span className="w-2 h-2 rounded-full bg-blue-400 shrink-0" />
                 <h2 className="text-xs sm:text-sm font-black uppercase tracking-wider text-slate-900 dark:text-white">
-                  {isEs
+                  {isNewsWeb
+                    ? isEs
+                      ? "Últimos Comunicados Oficiales (Oslo Børs / NewsWeb)"
+                      : "Latest Official Notices (Oslo Børs / NewsWeb)"
+                    : isEs
                     ? "Últimos Informes Oficiales (SEC EDGAR)"
                     : "Latest Official Filings (SEC EDGAR)"}
                 </h2>
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-300 mt-1">
-                {isEs
+                {isNewsWeb
+                  ? isEs
+                    ? "Comunicados oficiales publicados en Oslo Børs / NewsWeb (resultados, dividendos, inside information y recompras)."
+                    : "Official announcements published on Oslo Børs / NewsWeb (results, dividends, inside information & buybacks)."
+                  : isEs
                   ? "Documentos oficiales presentados ante la SEC (resultados, comunicados 6-K, memorias 20-F y participaciones SC 13D/G)."
                   : "Official filings submitted to the U.S. SEC (earnings releases, 6-K reports, 20-F filings and SC 13D/G disclosures)."}
               </p>
             </div>
-
             {/* Filtro Relevantes vs Todos */}
             <div className="inline-flex items-center rounded-xl bg-slate-100 dark:bg-[#050F1E] p-1 border border-slate-200 dark:border-white/10 self-start sm:self-auto">
               <button
@@ -1926,13 +1948,13 @@ export default function ShippingCompanyDetailPage() {
 
           {loadingFilings ? (
             <div className="py-8 text-center text-xs text-slate-400">
-              {isEs ? "Cargando informes oficiales..." : "Loading official SEC filings..."}
+              {isEs ? "Cargando informes oficiales..." : "Loading official filings..."}
             </div>
           ) : visibleFilings.length === 0 ? (
             <div className="py-8 text-center text-xs text-slate-400">
               {isEs
                 ? "Aún no hay informes sincronizados para esta compañía."
-                : "No SEC filings synced yet for this company."}
+                : "No filings synced yet for this company."}
             </div>
           ) : (
             <div className="divide-y divide-slate-200 dark:divide-white/10">
@@ -1943,7 +1965,8 @@ export default function ShippingCompanyDetailPage() {
                 >
                   <div className="min-w-0 flex items-start sm:items-center gap-3">
                     <span
-                      translate="no" className={`notranslate shrink-0 px-2.5 py-1 rounded-lg font-mono text-[11px] font-black border ${
+                      translate="no"
+                      className={`notranslate shrink-0 px-2.5 py-1 rounded-lg font-mono text-[11px] font-black border ${
                         item.is_important
                           ? "bg-amber-400/15 text-amber-700 dark:text-amber-300 border-amber-400/35"
                           : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-white/10"
@@ -1951,7 +1974,6 @@ export default function ShippingCompanyDetailPage() {
                     >
                       {item.form_type}
                     </span>
-
                     <div className="min-w-0">
                       <p className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">
                         {item.title}
@@ -1971,14 +1993,21 @@ export default function ShippingCompanyDetailPage() {
                       </div>
                     </div>
                   </div>
-
                   <a
                     href={item.document_url}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="self-start sm:self-center shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50 dark:bg-blue-500/10 hover:bg-amber-400 text-blue-600 dark:text-blue-300 hover:text-slate-950 border border-blue-200 dark:border-blue-400/30 hover:border-amber-300 text-[11px] font-extrabold uppercase tracking-wider transition-all"
                   >
-                    <span>{isEs ? "Ver SEC" : "Open SEC"}</span>
+                    <span>
+                      {isNewsWeb
+                        ? isEs
+                          ? "Ver NewsWeb"
+                          : "Open NewsWeb"
+                        : isEs
+                        ? "Ver SEC"
+                        : "Open SEC"}
+                    </span>
                     <span>&#8599;</span>
                   </a>
                 </div>
