@@ -317,9 +317,7 @@ export default function DashboardHubClient({
               />
             </div>
             <div className="w-1/2 h-full bg-[#072142] flex flex-col items-center justify-center px-3 text-center">
-              <span className="mb-1 text-[8px] font-extrabold uppercase tracking-widest px-2 py-0.5 rounded-full bg-emerald-400/15 text-emerald-300 border border-emerald-400/30">
-                {H.miningBadge}
-              </span>
+              
               <h3 className="text-white text-lg sm:text-xl font-[900] leading-tight uppercase tracking-tight">
                 Mining
                 <br />
