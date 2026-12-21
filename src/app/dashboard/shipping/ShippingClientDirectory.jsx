@@ -96,6 +96,7 @@ export default function ShippingClientDirectory({
   const isEs = lang === "es";
 
   const [searchQuery, setSearchQuery] = useState("");
+  const [showEvEbitdaList, setShowEvEbitdaList] = useState(false);
   const [alertsMap, setAlertsMap] = useState(initialAlerts || {});
   const [preferredModeImportant, setPreferredModeImportant] = useState(true);
   const [togglingTicker, setTogglingTicker] = useState(null);
@@ -145,14 +146,12 @@ export default function ShippingClientDirectory({
     if (enabled) {
       setPreferredModeImportant(onlyImportant);
     }
-
     try {
       const res = await fetch("/api/shipping/alerts/bulk", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ enabled, onlyImportant }),
       });
-
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.ok) {
         if (!enabled) {
@@ -187,6 +186,7 @@ export default function ShippingClientDirectory({
     const modeToUse = preferredModeImportant;
 
     setTogglingTicker(tickerUpper);
+
     // Actualización optimista instantánea
     setAlertsMap((prev) => {
       const copy = { ...prev };
@@ -207,7 +207,6 @@ export default function ShippingClientDirectory({
           onlyImportant: modeToUse,
         }),
       });
-
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok) {
         // Revertir si hubo error
@@ -254,6 +253,24 @@ export default function ShippingClientDirectory({
       );
     });
   }, [initialCompanies, searchQuery]);
+
+  // Ordenación para la vista EV/EBITDA (de menor a mayor múltiplo; Neg. y N/A al final)
+  const evEbitdaSortedCompanies = useMemo(() => {
+    return [...filteredCompanies].sort((a, b) => {
+      const aVal =
+        a.ev_ebitda !== null && a.ev_ebitda !== undefined && Number.isFinite(a.ev_ebitda)
+          ? a.ev_ebitda
+          : null;
+      const bVal =
+        b.ev_ebitda !== null && b.ev_ebitda !== undefined && Number.isFinite(b.ev_ebitda)
+          ? b.ev_ebitda
+          : null;
+      if (aVal !== null && bVal !== null) return aVal - bVal;
+      if (aVal !== null) return -1;
+      if (bVal !== null) return 1;
+      return formatCompanyName(a.name).localeCompare(formatCompanyName(b.name));
+    });
+  }, [filteredCompanies]);
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto animate-fade-in pb-14 font-sans">
@@ -453,42 +470,53 @@ export default function ShippingClientDirectory({
           </div>
         </div>
 
-        {/* BARRA DE BOTONES POR SECTOR ADAPTABLE */}
-        {availableSegments.length > 0 && (
-          <div className="relative z-10 mt-4 pt-3.5 border-t border-white/10 flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setSearchQuery("")}
-              className={`px-3 py-1 rounded-full text-[11px] font-extrabold uppercase tracking-wider transition-all cursor-pointer ${
-                searchQuery.trim() === ""
-                  ? "bg-amber-400 text-slate-950 shadow-[0_0_15px_rgba(251,191,36,0.35)]"
-                  : "bg-slate-800/80 text-slate-200 border border-white/15 hover:border-amber-400/50 hover:text-white"
-              }`}
-            >
-              {D.allFilter} ({initialCompanies.length})
-            </button>
-            {availableSegments.map((seg) => {
-              const isActive = searchQuery.trim().toLowerCase() === seg.toLowerCase();
-              return (
-                <button
-                  key={seg}
-                  type="button"
-                  onClick={() => setSearchQuery(isActive ? "" : seg)}
-                  className={`px-3 py-1 rounded-full text-[11px] font-bold tracking-wide transition-all cursor-pointer ${
-                    isActive
-                      ? "bg-blue-500 text-white border border-blue-300 shadow-[0_0_15px_rgba(59,130,246,0.4)]"
-                      : "bg-slate-800/80 text-slate-200 border border-white/15 hover:border-blue-400/50 hover:text-white"
-                  }`}
-                >
-                  {seg}
-                </button>
-              );
-            })}
-          </div>
-        )}
+        {/* BARRA DE BOTONES POR SECTOR + BOTÓN EV/EBITDA PEGADO A LA DERECHA */}
+        <div className="relative z-10 mt-4 pt-3.5 border-t border-white/10 flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setSearchQuery("")}
+            className={`px-3 py-1 rounded-full text-[11px] font-extrabold uppercase tracking-wider transition-all cursor-pointer ${
+              searchQuery.trim() === ""
+                ? "bg-amber-400 text-slate-950 shadow-[0_0_15px_rgba(251,191,36,0.35)]"
+                : "bg-slate-800/80 text-slate-200 border border-white/15 hover:border-amber-400/50 hover:text-white"
+            }`}
+          >
+            {D.allFilter} ({initialCompanies.length})
+          </button>
+
+          {availableSegments.map((seg) => {
+            const isActive = searchQuery.trim().toLowerCase() === seg.toLowerCase();
+            return (
+              <button
+                key={seg}
+                type="button"
+                onClick={() => setSearchQuery(isActive ? "" : seg)}
+                className={`px-3 py-1 rounded-full text-[11px] font-bold tracking-wide transition-all cursor-pointer ${
+                  isActive
+                    ? "bg-blue-500 text-white border border-blue-300 shadow-[0_0_15px_rgba(59,130,246,0.4)]"
+                    : "bg-slate-800/80 text-slate-200 border border-white/15 hover:border-blue-400/50 hover:text-white"
+                }`}
+              >
+                {seg}
+              </button>
+            );
+          })}
+
+          <button
+            type="button"
+            onClick={() => setShowEvEbitdaList((prev) => !prev)}
+            className={`sm:ml-auto inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-[11px] font-extrabold uppercase tracking-wider border transition-all cursor-pointer ${
+              showEvEbitdaList
+                ? "bg-emerald-400 text-slate-950 border-emerald-300 shadow-[0_0_16px_rgba(52,211,153,0.4)]"
+                : "bg-emerald-500/15 text-emerald-300 border-emerald-400/40 hover:bg-emerald-500/25 hover:text-white"
+            }`}
+          >
+            <span>EV / EBITDA</span>
+          </button>
+        </div>
       </div>
 
-      {/* GRID DE COMPAÑÍAS CON TARJETAS DE ALTO IMPACTO */}
+      {/* CONTENIDO PRINCIPAL: LISTADO EV/EBITDA O GRID DE TARJETAS */}
       {filteredCompanies.length === 0 ? (
         <div className="bg-white dark:bg-[#0B192E] border border-slate-200 dark:border-blue-500/20 rounded-2xl p-12 text-center shadow-lg">
           <p className="text-slate-600 dark:text-slate-300 text-sm font-medium">
@@ -505,6 +533,97 @@ export default function ShippingClientDirectory({
           >
             {D.resetFilter}
           </button>
+        </div>
+      ) : showEvEbitdaList ? (
+        <div className="space-y-4">
+          {/* AVISO LEGAL / CRITERIO DE RATES Y DD */}
+          <div className="rounded-xl bg-amber-500/10 border border-amber-400/35 px-4 py-3 text-xs text-amber-800 dark:text-amber-200 leading-relaxed">
+            <strong className="font-extrabold uppercase tracking-wider mr-1.5">
+              {isEs ? "Nota importante:" : "Important note:"}
+            </strong>
+            {isEs
+              ? "Los múltiplos NTM Adj. EV/EBITDA mostrados se calculan con los rates por defecto de cada naviera. Cada usuario puede y debe ajustar estos rates según su propio criterio dentro del modelo de cada compañía y realizar su propia Due Diligence (DD)."
+              : "Displayed NTM Adj. EV/EBITDA multiples are calculated using each company's default rates. Every user can and should adjust these rates according to their own criteria inside each company model and conduct their own Due Diligence (DD)."}
+          </div>
+
+          {/* LISTADO UNA NAVIERA POR LÍNEA */}
+          <div className="bg-white dark:bg-[#0A1628] border border-slate-200 dark:border-blue-400/25 rounded-2xl overflow-hidden shadow-lg">
+            <div className="grid grid-cols-12 items-center px-4 sm:px-5 py-3 bg-slate-100 dark:bg-[#050E1C] border-b border-slate-200 dark:border-blue-400/20 text-[10px] sm:text-[11px] font-black uppercase tracking-wider text-slate-600 dark:text-slate-300">
+              <div className="col-span-7 sm:col-span-6">
+                {isEs ? "Naviera" : "Company"}
+              </div>
+              <div className="hidden sm:block sm:col-span-3">
+                {isEs ? "Sector" : "Segment"}
+              </div>
+              <div className="col-span-5 sm:col-span-3 text-right">
+                EV / EBITDA (NTM)
+              </div>
+            </div>
+
+            <div className="divide-y divide-slate-200 dark:divide-white/10">
+              {evEbitdaSortedCompanies.map((company) => {
+                const tickerUpper = String(company.ticker).toUpperCase();
+                const displayName = formatCompanyName(company.name);
+                const accent = getSegmentAccent(company.segment);
+                const hasValidEv =
+                  company.ev_ebitda !== null &&
+                  company.ev_ebitda !== undefined &&
+                  Number.isFinite(company.ev_ebitda);
+                const evDisplay = hasValidEv
+                  ? `${company.ev_ebitda.toFixed(1)}x`
+                  : company.ev_ebitda_neg
+                  ? "Neg."
+                  : "N/A";
+
+                return (
+                  <Link
+                    key={`ev-${tickerUpper}`}
+                    href={`/dashboard/shipping/${tickerUpper}`}
+                    className="grid grid-cols-12 items-center px-4 sm:px-5 py-3 hover:bg-slate-50 dark:hover:bg-white/[0.04] transition-colors group"
+                  >
+                    <div className="col-span-7 sm:col-span-6 flex items-center gap-2.5 min-w-0 pr-2">
+                      <span
+                        translate="no"
+                        className="notranslate shrink-0 text-[11px] font-black font-mono px-2 py-0.5 rounded-md bg-blue-50 dark:bg-[#050E1D] text-blue-700 dark:text-amber-300 border border-blue-200 dark:border-amber-400/30"
+                      >
+                        {tickerUpper}
+                      </span>
+                      <span
+                        translate="no"
+                        className="notranslate text-xs sm:text-sm font-bold text-slate-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-amber-300 truncate transition-colors"
+                      >
+                        {displayName}
+                      </span>
+                    </div>
+
+                    <div className="hidden sm:block sm:col-span-3 min-w-0 pr-2">
+                      {company.segment ? (
+                        <span
+                          className={`inline-block text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full border truncate max-w-full ${accent.badge}`}
+                        >
+                          {company.segment}
+                        </span>
+                      ) : (
+                        <span className="text-xs text-slate-400">-</span>
+                      )}
+                    </div>
+
+                    <div className="col-span-5 sm:col-span-3 text-right font-mono tabular-nums">
+                      <span
+                        className={`inline-block text-xs sm:text-sm font-black px-2.5 py-1 rounded-lg border ${
+                          hasValidEv
+                            ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
+                            : "bg-slate-100 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 border-slate-300 dark:border-slate-700"
+                        }`}
+                      >
+                        {evDisplay}
+                      </span>
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">

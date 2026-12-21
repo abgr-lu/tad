@@ -11,6 +11,7 @@ export default async function DashboardHubPage() {
     `SELECT u.* FROM users u JOIN sessions s ON u.id = s.user_id WHERE s.session_token = $1 LIMIT 1`,
     [token]
   );
+
   const user = userRes.rows[0] || {};
   const userEmail = user.email || "";
 
@@ -19,16 +20,23 @@ export default async function DashboardHubPage() {
 
   const isSuper = Boolean(user.super);
   const isTrialActive = isFutureDate(user.trial_ends_at);
+
   const hasPaidShipping =
     isSuper ||
     (Boolean(user.shipping_access) && isFutureDate(user.shipping_expires_at));
   const isTrialOnlyShipping = !hasPaidShipping && isTrialActive;
   const hasShipping = hasPaidShipping || isTrialActive;
+
   const hasExcel =
     isSuper ||
     (Boolean(user.excel_access) && isFutureDate(user.excel_expires_at));
 
-  const activeModulesCount = (hasShipping ? 1 : 0) + (hasExcel ? 1 : 0);
+  const hasMining =
+    isSuper ||
+    (Boolean(user.mining_access) && isFutureDate(user.mining_expires_at));
+
+  const activeModulesCount =
+    (hasShipping ? 1 : 0) + (hasExcel ? 1 : 0) + (hasMining ? 1 : 0);
 
   return (
     <DashboardHubClient
@@ -38,6 +46,7 @@ export default async function DashboardHubPage() {
       hasPaidShipping={hasPaidShipping}
       isTrialOnlyShipping={isTrialOnlyShipping}
       hasExcel={hasExcel}
+      hasMining={hasMining}
       activeModulesCount={activeModulesCount}
     />
   );

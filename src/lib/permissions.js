@@ -54,7 +54,7 @@ export function getUserPermissions(user) {
     Boolean(user.excel_access) && isFutureDate(user.excel_expires_at);
 
   const canAccessShipping = isTrialActive || hasPaidShipping;
-  const canAccessMining = isTrialActive || hasPaidMining;
+  const canAccessMining = hasPaidMining;
   const canDownloadExcel = hasPaidExcel;
 
   return {

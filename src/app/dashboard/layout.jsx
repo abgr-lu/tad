@@ -180,7 +180,8 @@ export default function DashboardLayout({ children }) {
       name: "Mining Module",
       href: "/dashboard/mining",
       icon: <Icons.Pickaxe />,
-      comingSoon: true,
+      hasAccess: permissions?.hasMining,
+      comingSoon: !permissions?.hasMining,
       comingSoonMessage: L.comingSoonAlert,
     },
     { name: L.myProfile, href: "/dashboard/profile", icon: <Icons.Profile />, hasAccess: true },
@@ -282,14 +283,12 @@ export default function DashboardLayout({ children }) {
           <div className="w-full flex justify-center">
             <LanguageSelector variant="light" dropUp />
           </div>
-
           <ThemeToggle
             isDark={isDark}
             toggleTheme={toggleTheme}
             lightLabel={L.lightMode}
             darkLabel={L.darkMode}
           />
-
           <div className="flex items-center gap-3 w-full bg-slate-50 dark:bg-white/[0.04] p-2.5 rounded-xl border border-slate-200 dark:border-blue-400/20 shadow-inner">
             <div className="w-9 h-9 rounded-lg bg-gradient-to-br from-blue-600 to-indigo-700 text-white border border-amber-400/30 flex items-center justify-center text-sm font-black overflow-hidden shrink-0 shadow-sm">
               {user?.image ? (
@@ -310,7 +309,6 @@ export default function DashboardLayout({ children }) {
               </div>
             </div>
           </div>
-
           <div className="w-full">
             <LogoutButton />
           </div>
@@ -332,7 +330,6 @@ export default function DashboardLayout({ children }) {
               className="h-7 sm:h-8 object-contain invert hue-rotate-180 dark:invert-0 dark:hue-rotate-0"
             />
           </Link>
-
           <div className="flex items-center gap-2">
             <LanguageSelector variant="light" />
             <button
@@ -344,7 +341,6 @@ export default function DashboardLayout({ children }) {
             </button>
           </div>
         </div>
-
         <div className="p-4 sm:p-8 lg:p-10 max-w-7xl mx-auto">
           {children}
         </div>

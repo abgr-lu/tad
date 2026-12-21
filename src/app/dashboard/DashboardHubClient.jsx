@@ -31,6 +31,7 @@ export default function DashboardHubClient({
   hasPaidShipping,
   isTrialOnlyShipping,
   hasExcel,
+  hasMining,
   activeModulesCount,
 }) {
   const { t } = useLanguage();
@@ -76,7 +77,6 @@ export default function DashboardHubClient({
               </span>
             </h1>
           </div>
-
           <div className="inline-flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-white/[0.04] border border-white/10 text-[11px] font-bold text-slate-200 self-start sm:self-center shrink-0">
             <span
               className={`w-2 h-2 rounded-full ${
@@ -126,11 +126,9 @@ export default function DashboardHubClient({
               </h3>
             </div>
           </div>
-
           <div className="px-6 py-4 text-[13px] text-center text-slate-600 dark:text-slate-300 font-medium border-b border-slate-100 dark:border-white/10 leading-relaxed 2xl:min-h-[116px] flex items-center justify-center">
             {H.shippingDesc}
           </div>
-
           <div className="flex-1 flex flex-col justify-center bg-[#F8FAFC] dark:bg-[#060F1E]/85">
             {hasPaidShipping ? (
               <ActiveModuleAccess
@@ -160,7 +158,6 @@ export default function DashboardHubClient({
                     {H.trialNoteAfter}
                   </p>
                 </div>
-
                 <div className="overflow-hidden">
                   <PricingRow
                     label={H.plan1Year}
@@ -259,11 +256,9 @@ export default function DashboardHubClient({
               </h3>
             </div>
           </div>
-
           <div className="px-6 py-4 text-[13px] text-center text-slate-600 dark:text-slate-300 font-medium border-b border-slate-100 dark:border-white/10 leading-relaxed 2xl:min-h-[116px] flex items-center justify-center">
             {H.excelDesc}
           </div>
-
           <div className="flex-1 flex flex-col justify-center bg-[#F8FAFC] dark:bg-[#060F1E]/85">
             {hasExcel ? (
               <ActiveModuleAccess
@@ -297,7 +292,7 @@ export default function DashboardHubClient({
           </div>
         </div>
 
-        {/* POSICIÓN 3ª (DERECHA): MINING COMPANIES MODULE (EN DESARROLLO) */}
+        {/* POSICIÓN 3ª (DERECHA): MINING COMPANIES MODULE */}
         <div
           className={`group relative bg-white dark:bg-gradient-to-b dark:from-[#0E1E36] dark:to-[#091426] rounded-2xl shadow-[0_14px_35px_rgba(2,12,27,0.4)] border border-slate-200 dark:border-blue-400/25 hover:border-emerald-400/50 overflow-hidden flex flex-col transition-all duration-300 hover:-translate-y-1 ${
             isTrialOnlyShipping ? "2xl:min-h-[455px]" : "h-full"
@@ -317,7 +312,6 @@ export default function DashboardHubClient({
               />
             </div>
             <div className="w-1/2 h-full bg-[#072142] flex flex-col items-center justify-center px-3 text-center">
-              
               <h3 className="text-white text-lg sm:text-xl font-[900] leading-tight uppercase tracking-tight">
                 Mining
                 <br />
@@ -327,13 +321,19 @@ export default function DashboardHubClient({
               </h3>
             </div>
           </div>
-
           <div className="px-6 py-4 text-[13px] text-center text-slate-600 dark:text-slate-300 font-medium border-b border-slate-100 dark:border-white/10 leading-relaxed 2xl:min-h-[116px] flex items-center justify-center">
             {H.miningDesc}
           </div>
-
           <div className="flex-1 flex flex-col justify-center bg-[#F8FAFC] dark:bg-[#060F1E]/85">
-            <ComingSoonModule H={H} />
+            {hasMining ? (
+              <ActiveModuleAccess
+                href="/dashboard/mining"
+                buttonText={H.enterMiningBtn || "Enter Mining Module"}
+                badgeText={H.subscriptionActive}
+              />
+            ) : (
+              <ComingSoonModule H={H} />
+            )}
           </div>
         </div>
       </div>
