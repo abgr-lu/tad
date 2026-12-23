@@ -105,10 +105,21 @@ async function recordAffiliateCommission(stripeClient, invoice) {
       return;
     }
 
+    // Recuperamos la factura completa con los descuentos expandidos
+    // porque en el webhook `discounts` llega solo como ['di_...'] (strings)
+    let fullInvoice = invoice;
+    try {
+      fullInvoice = await stripeClient.invoices.retrieve(invoiceId, {
+        expand: ["discount.promotion_code", "discounts.promotion_code"],
+      });
+    } catch (err) {
+      console.error("No se pudo recuperar la factura expandida:", err?.message || err);
+    }
+
     const subscriptionId =
-      typeof invoice?.subscription === "string"
-        ? invoice.subscription
-        : invoice?.subscription?.id || null;
+      typeof fullInvoice?.subscription === "string"
+        ? fullInvoice.subscription
+        : fullInvoice?.subscription?.id || null;
 
     let subscription = null;
     if (subscriptionId) {
@@ -121,13 +132,13 @@ async function recordAffiliateCommission(stripeClient, invoice) {
       }
     }
 
-    const promoFromInvoice = extractPromoCodeId(invoice);
+    const promoFromInvoice = extractPromoCodeId(fullInvoice);
     const promoFromSub = extractPromoCodeId(subscription);
 
     const affiliate = await resolveAffiliate(stripeClient, {
-      affiliateId: subscription?.metadata?.affiliate_id || invoice?.metadata?.affiliate_id || null,
+      affiliateId: subscription?.metadata?.affiliate_id || fullInvoice?.metadata?.affiliate_id || null,
       promotionCodeId: promoFromInvoice || promoFromSub || null,
-      code: subscription?.metadata?.affiliate_code || invoice?.metadata?.affiliate_code || null,
+      code: subscription?.metadata?.affiliate_code || fullInvoice?.metadata?.affiliate_code || null,
     });
 
     if (!affiliate) {
@@ -143,8 +154,8 @@ async function recordAffiliateCommission(stripeClient, invoice) {
     const amountPaid = Number((amountPaidCents / 100).toFixed(2));
     const commissionPct = Number(affiliate.commission_pct || 0);
     const commissionAmount = Number(((amountPaid * commissionPct) / 100).toFixed(2));
-    const currency = String(invoice?.currency || "USD").trim().toUpperCase();
-    const customerEmail = invoice?.customer_email || null;
+    const currency = String(fullInvoice?.currency || "USD").trim().toUpperCase();
+    const customerEmail = fullInvoice?.customer_email || null;
 
     const insertRes = await query(
       `INSERT INTO affiliate_commissions (
