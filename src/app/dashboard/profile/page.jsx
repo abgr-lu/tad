@@ -31,6 +31,16 @@ const Icons = {
       <path d="M1 9h9m12 0h9M1 15h9m12 0h9M10 1v22M22 1v22" />
     </svg>
   ),
+  Users: () => (
+    <svg className="w-5 h-5 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.75}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M15 19.128a9.38 9.38 0 002.625.372 9.337 9.337 0 004.121-.952 4.125 4.125 0 00-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 018.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0111.964-3.07M12 6.375a3.375 3.375 0 11-6.75 0 3.375 3.375 0 016.75 0zm8.25 2.25a2.625 2.625 0 11-5.25 0 2.625 2.625 0 015.25 0z" />
+    </svg>
+  ),
+  Copy: () => (
+    <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M15.666 3.888A2.25 2.25 0 0013.5 2.25h-3c-1.03 0-1.9.693-2.166 1.638m7.332 0c.055.194.084.4.084.612v0a.75.75 0 01-.75.75H9a.75.75 0 01-.75-.75v0c0-.212.03-.418.084-.612m7.332 0c.646.049 1.288.11 1.927.184 1.1.128 1.907 1.077 1.907 2.185V19.5a2.25 2.25 0 01-2.25 2.25H6.75A2.25 2.25 0 014.5 19.5V6.257c0-1.108.806-2.057 1.907-2.185a48.208 48.208 0 011.927-.184" />
+    </svg>
+  ),
 };
 
 function resizeImage(file, maxWidth = 256, maxHeight = 256) {
@@ -44,7 +54,6 @@ function resizeImage(file, maxWidth = 256, maxHeight = 256) {
         const canvas = document.createElement("canvas");
         let width = img.width;
         let height = img.height;
-
         if (width > height) {
           if (width > maxWidth) {
             height = Math.round((height * maxWidth) / width);
@@ -56,12 +65,10 @@ function resizeImage(file, maxWidth = 256, maxHeight = 256) {
             height = maxHeight;
           }
         }
-
         canvas.width = width;
         canvas.height = height;
         const ctx = canvas.getContext("2d");
         ctx.drawImage(img, 0, 0, width, height);
-
         canvas.toBlob(
           (blob) => {
             resolve(new File([blob], file.name, { type: "image/jpeg" }));
@@ -74,9 +81,19 @@ function resizeImage(file, maxWidth = 256, maxHeight = 256) {
   });
 }
 
+function formatMoney(amount, currency = "USD") {
+  const num = Number(amount || 0);
+  const code = String(currency || "USD").trim().toUpperCase();
+  if (code === "EUR") return `€${num.toFixed(2)}`;
+  if (code === "GBP") return `£${num.toFixed(2)}`;
+  if (code === "USD") return `$${num.toFixed(2)}`;
+  return `${num.toFixed(2)} ${code}`;
+}
+
 export default function ProfilePage() {
-  const { t } = useLanguage();
+  const { lang, t } = useLanguage();
   const P = t.profilePage;
+  const isEs = lang === "es";
 
   const [user, setUser] = useState({ name: "", country: "", image: "" });
   const [passwords, setPasswords] = useState({ current: "", new: "", confirm: "" });
@@ -87,6 +104,9 @@ export default function ProfilePage() {
   const [loadingCard, setLoadingCard] = useState(true);
   const [processingCard, setProcessingCard] = useState(false);
   const [cardBanner, setCardBanner] = useState(false);
+
+  const [affiliateData, setAffiliateData] = useState(null);
+  const [copiedCode, setCopiedCode] = useState(false);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -117,26 +137,44 @@ export default function ProfilePage() {
       .catch((err) => console.error("Error loading payment method:", err))
       .finally(() => setLoadingCard(false));
 
-    Promise.all([loadProfile, loadPaymentMethod]).finally(() => {
+    const loadAffiliate = fetch("/api/user/affiliate")
+      .then((res) => (res.ok ? res.json() : { isAffiliate: false }))
+      .then((data) => {
+        if (data?.isAffiliate) {
+          setAffiliateData(data);
+        }
+      })
+      .catch((err) => console.error("Error loading affiliate data:", err));
+
+    Promise.all([loadProfile, loadPaymentMethod, loadAffiliate]).finally(() => {
       setLoading(false);
     });
   }, []);
 
+  const handleCopyAffiliateCode = async () => {
+    const code = affiliateData?.affiliate?.code;
+    if (!code) return;
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopiedCode(true);
+      setTimeout(() => setCopiedCode(false), 2000);
+    } catch (err) {
+      console.error("Could not copy code:", err);
+    }
+  };
+
   const handleFileUpload = async (e) => {
     const file = e.target.files[0];
     if (!file) return;
-
     try {
       setUploading(true);
       const optimizedFile = await resizeImage(file);
       const formData = new FormData();
       formData.append("file", optimizedFile);
-
       const res = await fetch("/api/user/upload", {
         method: "POST",
         body: formData,
       });
-
       if (res.ok) {
         const { imageUrl } = await res.json();
         setUser((prev) => ({ ...prev, image: imageUrl }));
@@ -210,7 +248,6 @@ export default function ProfilePage() {
   const handleRemoveCard = async () => {
     if (!card) return;
     if (!confirm(P.confirmRemoveCard)) return;
-
     try {
       setProcessingCard(true);
       const res = await fetch("/api/stripe/payment-method", {
@@ -218,7 +255,6 @@ export default function ProfilePage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ paymentMethodId: card.id }),
       });
-
       if (res.ok) {
         setCard(null);
         setCardBanner(false);
@@ -277,7 +313,6 @@ export default function ProfilePage() {
               {P.subtitle}
             </p>
           </div>
-
           <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white/[0.04] border border-white/10 text-[11px] font-bold text-slate-200 self-start sm:self-center">
             <span className="w-2 h-2 rounded-full bg-emerald-400" />
             <span>{P.encryptedBadge}</span>
@@ -316,7 +351,6 @@ export default function ProfilePage() {
                   <Icons.User />
                 )}
               </div>
-
               <label
                 title={P.uploadPhotoTitle}
                 className="absolute bottom-0 right-0 p-2 rounded-full bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-lg border-2 border-[#091426] cursor-pointer transition-transform hover:scale-105"
@@ -331,7 +365,6 @@ export default function ProfilePage() {
                 />
               </label>
             </div>
-
             {user.name && (
               <h2 className="mt-3.5 text-base font-black text-slate-900 dark:text-white tracking-tight">
                 {user.name}
@@ -342,7 +375,6 @@ export default function ProfilePage() {
                 {user.country}
               </span>
             )}
-
             <label className="mt-3 text-[11px] font-extrabold tracking-wider uppercase text-blue-600 dark:text-blue-300 hover:text-amber-400 cursor-pointer transition-colors">
               {uploading ? P.processingImage : P.changePhoto}
               <input
@@ -372,7 +404,6 @@ export default function ProfilePage() {
                 className="w-full bg-slate-50 dark:bg-slate-800/90 border border-slate-300 dark:border-blue-400/30 text-slate-900 dark:text-white rounded-xl px-4 py-2.5 text-xs sm:text-sm font-semibold focus:outline-none focus:border-amber-400 transition-colors"
               />
             </div>
-
             <div>
               <label className="block text-[10px] font-extrabold uppercase tracking-widest text-slate-500 dark:text-slate-400 mb-1.5">
                 {P.countryLabel}
@@ -385,7 +416,6 @@ export default function ProfilePage() {
                 className="w-full bg-slate-50 dark:bg-slate-800/90 border border-slate-300 dark:border-blue-400/30 text-slate-900 dark:text-white rounded-xl px-4 py-2.5 text-xs sm:text-sm font-semibold focus:outline-none focus:border-amber-400 transition-colors"
               />
             </div>
-
             <button
               type="submit"
               className="w-full mt-2 py-3 bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 hover:from-amber-200 hover:to-amber-400 text-slate-950 text-xs font-black tracking-widest uppercase rounded-xl transition-all shadow-[0_6px_20px_rgba(251,191,36,0.3)] hover:shadow-[0_8px_25px_rgba(251,191,36,0.5)] cursor-pointer"
@@ -400,7 +430,6 @@ export default function ProfilePage() {
           {/* SECTION 2: PAYMENT METHOD & BILLING (STRIPE) */}
           <div className="relative overflow-hidden bg-white dark:bg-gradient-to-b dark:from-[#0E1E36] dark:to-[#091426] border border-slate-200 dark:border-blue-400/20 rounded-2xl p-6 sm:p-7 shadow-[0_14px_35px_rgba(2,12,27,0.4)]">
             <div className="absolute inset-x-6 top-0 h-[2px] bg-gradient-to-r from-transparent via-blue-400 to-transparent opacity-80" />
-
             <div className="mb-5 flex items-start justify-between gap-3">
               <div>
                 <h3 className="text-xs font-black tracking-[0.18em] text-slate-900 dark:text-white uppercase flex items-center gap-2.5">
@@ -443,7 +472,6 @@ export default function ProfilePage() {
                     </span>
                   </div>
                 </div>
-
                 <div className="flex flex-wrap items-center justify-end gap-2.5">
                   <button
                     type="button"
@@ -488,7 +516,6 @@ export default function ProfilePage() {
           {/* SECTION 3: SECURITY LAYER */}
           <div className="relative overflow-hidden bg-white dark:bg-gradient-to-b dark:from-[#0E1E36] dark:to-[#091426] border border-slate-200 dark:border-blue-400/20 rounded-2xl p-6 sm:p-7 shadow-[0_14px_35px_rgba(2,12,27,0.4)]">
             <div className="absolute inset-x-6 top-0 h-[2px] bg-gradient-to-r from-transparent via-rose-400 to-transparent opacity-80" />
-
             <div className="mb-5">
               <h3 className="text-xs font-black tracking-[0.18em] text-slate-900 dark:text-white uppercase flex items-center gap-2.5">
                 <Icons.Shield /> {P.securityTitle}
@@ -497,7 +524,6 @@ export default function ProfilePage() {
                 {P.securitySubtitle}
               </p>
             </div>
-
             <form onSubmit={handlePasswordChange} className="space-y-4">
               <div>
                 <label className="block text-[10px] font-extrabold uppercase tracking-widest text-slate-500 dark:text-slate-400 mb-1.5">
@@ -512,7 +538,6 @@ export default function ProfilePage() {
                   className="w-full bg-slate-50 dark:bg-slate-800/90 border border-slate-300 dark:border-blue-400/30 text-slate-900 dark:text-white rounded-xl px-4 py-2.5 text-xs sm:text-sm font-semibold focus:outline-none focus:border-rose-400 transition-colors"
                 />
               </div>
-
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-[10px] font-extrabold uppercase tracking-widest text-slate-500 dark:text-slate-400 mb-1.5">
@@ -541,7 +566,6 @@ export default function ProfilePage() {
                   />
                 </div>
               </div>
-
               <button
                 type="submit"
                 className="w-full mt-2 py-3 bg-rose-600 hover:bg-rose-500 text-white text-xs font-black tracking-widest uppercase rounded-xl transition-all shadow-md shadow-rose-600/20 cursor-pointer"
@@ -552,6 +576,191 @@ export default function ProfilePage() {
           </div>
         </div>
       </div>
+
+      {/* SECTION 4: APARTADO DE AFILIADOS (SOLO VISIBLE SI EL USUARIO ES AFILIADO) */}
+      {affiliateData?.isAffiliate && (
+        <div className="relative overflow-hidden bg-white dark:bg-gradient-to-b dark:from-[#0E1E36] dark:to-[#091426] border border-slate-200 dark:border-emerald-400/30 rounded-2xl p-6 sm:p-7 shadow-[0_14px_35px_rgba(2,12,27,0.4)] space-y-6">
+          <div className="absolute inset-x-6 top-0 h-[2px] bg-gradient-to-r from-transparent via-emerald-400 to-transparent opacity-80" />
+
+          {/* Cabecera y código */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 dark:border-white/10 pb-5">
+            <div>
+              <h3 className="text-xs font-black tracking-[0.18em] text-slate-900 dark:text-white uppercase flex items-center gap-2.5">
+                <Icons.Users />
+                {isEs ? "Programa de Afiliados" : "Affiliate Program"}
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-300/90 mt-1">
+                {isEs
+                  ? `Tu código ofrece ${affiliateData.affiliate.discountPct}% de descuento y te genera un ${affiliateData.affiliate.commissionPct}% de comisión en cada compra y renovación.`
+                  : `Your code gives ${affiliateData.affiliate.discountPct}% off and earns you ${affiliateData.affiliate.commissionPct}% commission on every purchase and renewal.`}
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2 self-start sm:self-center shrink-0">
+              <span
+                translate="no"
+                className="notranslate px-3.5 py-2 rounded-xl bg-emerald-500/10 border border-emerald-400/40 font-mono font-black text-sm text-emerald-700 dark:text-emerald-300 tracking-wider"
+              >
+                {affiliateData.affiliate.code}
+              </span>
+              <button
+                type="button"
+                onClick={handleCopyAffiliateCode}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-400 text-slate-700 dark:text-slate-200 hover:text-slate-950 border border-slate-200 dark:border-white/10 text-xs font-extrabold uppercase tracking-wider transition-all cursor-pointer"
+              >
+                <Icons.Copy />
+                <span>
+                  {copiedCode
+                    ? isEs
+                      ? "Copiado"
+                      : "Copied"
+                    : isEs
+                    ? "Copiar"
+                    : "Copy"}
+                </span>
+              </button>
+            </div>
+          </div>
+
+          {/* 4 Tarjetas de resumen */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+            <div className="bg-slate-50 dark:bg-[#050F1E]/80 border border-slate-200 dark:border-white/10 rounded-xl p-4 text-center">
+              <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
+                {isEs ? "Usos totales" : "Total uses"}
+              </span>
+              <span className="text-xl font-black font-mono text-slate-900 dark:text-white tabular-nums">
+                {affiliateData.totals.total_uses}
+              </span>
+            </div>
+            <div className="bg-slate-50 dark:bg-[#050F1E]/80 border border-slate-200 dark:border-white/10 rounded-xl p-4 text-center">
+              <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
+                {isEs ? "Ventas generadas" : "Sales generated"}
+              </span>
+              <span className="text-xl font-black font-mono text-slate-900 dark:text-white tabular-nums">
+                {formatMoney(affiliateData.totals.total_sales)}
+              </span>
+            </div>
+            <div className="bg-amber-500/10 border border-amber-400/30 rounded-xl p-4 text-center">
+              <span className="block text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300 mb-1">
+                {isEs ? "Comisión pendiente" : "Pending commission"}
+              </span>
+              <span className="text-xl font-black font-mono text-amber-700 dark:text-amber-300 tabular-nums">
+                {formatMoney(affiliateData.totals.pending_commission)}
+              </span>
+            </div>
+            <div className="bg-emerald-500/10 border border-emerald-400/30 rounded-xl p-4 text-center">
+              <span className="block text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300 mb-1">
+                {isEs ? "Comisión pagada" : "Paid commission"}
+              </span>
+              <span className="text-xl font-black font-mono text-emerald-700 dark:text-emerald-300 tabular-nums">
+                {formatMoney(affiliateData.totals.paid_commission)}
+              </span>
+            </div>
+          </div>
+
+          {/* Desglose por meses */}
+          <div>
+            <h4 className="text-[10px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
+              {isEs ? "Comisiones generadas por mes" : "Commissions earned by month"}
+            </h4>
+            <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-white/10">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="bg-slate-100 dark:bg-[#050E1C] border-b border-slate-200 dark:border-white/10 text-[10px] font-black uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                    <th className="py-3 px-4">{isEs ? "Mes" : "Month"}</th>
+                    <th className="py-3 px-4 text-right">{isEs ? "Usos" : "Uses"}</th>
+                    <th className="py-3 px-4 text-right">{isEs ? "Ventas" : "Sales"}</th>
+                    <th className="py-3 px-4 text-right">{isEs ? "Comisión" : "Commission"}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200 dark:divide-white/10 font-mono tabular-nums">
+                  {affiliateData.monthly.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={4}
+                        className="py-6 px-4 text-center font-sans text-xs text-slate-500 dark:text-slate-400"
+                      >
+                        {isEs
+                          ? "Todavía no hay compras registradas con tu código."
+                          : "No purchases recorded with your code yet."}
+                      </td>
+                    </tr>
+                  ) : (
+                    affiliateData.monthly.map((row) => (
+                      <tr
+                        key={row.month}
+                        className="hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-colors"
+                      >
+                        <td className="py-3 px-4 font-bold text-slate-900 dark:text-white">
+                          {row.month}
+                        </td>
+                        <td className="py-3 px-4 text-right text-slate-700 dark:text-slate-200">
+                          {row.uses}
+                        </td>
+                        <td className="py-3 px-4 text-right text-slate-700 dark:text-slate-200">
+                          {formatMoney(row.sales_total, row.currency)}
+                        </td>
+                        <td className="py-3 px-4 text-right font-black text-emerald-700 dark:text-emerald-300">
+                          {formatMoney(row.commission_total, row.currency)}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Historial de transferencias recibidas */}
+          <div>
+            <h4 className="text-[10px] font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400 mb-2">
+              {isEs ? "Transferencias recibidas" : "Payouts received"}
+            </h4>
+            <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-white/10">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="bg-slate-100 dark:bg-[#050E1C] border-b border-slate-200 dark:border-white/10 text-[10px] font-black uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                    <th className="py-3 px-4">{isEs ? "Fecha" : "Date"}</th>
+                    <th className="py-3 px-4">{isEs ? "Referencia" : "Reference"}</th>
+                    <th className="py-3 px-4 text-right">{isEs ? "Importe" : "Amount"}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200 dark:divide-white/10">
+                  {!affiliateData.payouts || affiliateData.payouts.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={3}
+                        className="py-6 px-4 text-center text-xs text-slate-500 dark:text-slate-400"
+                      >
+                        {isEs
+                          ? "Aún no se han registrado transferencias."
+                          : "No payouts recorded yet."}
+                      </td>
+                    </tr>
+                  ) : (
+                    affiliateData.payouts.map((p) => (
+                      <tr
+                        key={p.id}
+                        className="hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-colors"
+                      >
+                        <td className="py-3 px-4 font-mono text-slate-700 dark:text-slate-300">
+                          {String(p.paid_at).slice(0, 10)}
+                        </td>
+                        <td className="py-3 px-4 text-slate-600 dark:text-slate-400">
+                          {p.note || "-"}
+                        </td>
+                        <td className="py-3 px-4 text-right font-mono font-black text-emerald-700 dark:text-emerald-300">
+                          {formatMoney(p.amount, p.currency)}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

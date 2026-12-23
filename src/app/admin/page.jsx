@@ -6,28 +6,34 @@ export default function AdminPage() {
   // 1. MÓDULOS DE GESTIÓN Y CARGA DE DATOS (BACKOFFICE)
   const managementLinks = [
     { href: "/admin/users", label: "Gestionar Usuarios", desc: "Control de cuentas y privilegios corporativos" },
+    {
+      href: "/admin/affiliates",
+      label: "Gestionar Afiliados",
+      desc: "Alta de creadores, códigos promocionales, descuentos, comisiones y pagos mensuales",
+      isNew: true
+    },
     { href: "/admin/companies", label: "Gestionar Companies", desc: "Directorio de compañías marítimas e informes" },
     { href: "/admin/vvalues", label: "Gestionar V-Values", desc: "Matrices algorítmicas de valoración de activos" },
     { href: "/admin/vsales", label: "Gestionar V-Sales", desc: "Registros de ventas y fletes de buques" },
     { href: "/admin/ob", label: "Gestionar Order Book", desc: "Cartera de pedidos y construcción naval" },
     { href: "/admin/shorts", label: "Gestionar Shorts", desc: "Posiciones cortas y métricas de mercado" },
-    { 
-      href: "/admin/shipping-models", 
-      label: "Gestionar Shipping (En Pantalla)", 
+    {
+      href: "/admin/shipping-models",
+      label: "Gestionar Shipping (En Pantalla)",
       desc: "Carga de datos financieros, dividendos, flota trimestral y TCE",
-      isNew: true 
+      isNew: true
     },
-    { 
-      href: "/admin/mining", 
-      label: "Gestionar Mineras (En Pantalla)", 
+    {
+      href: "/admin/mining",
+      label: "Gestionar Mineras (En Pantalla)",
       desc: "Carga de mineras, proyectos, recursos R&R y proyecciones AuEq",
-      isNew: true 
+      isNew: true
     },
-    { 
-      href: "/admin/downloads", 
-      label: "Log de Descargas Excel", 
+    {
+      href: "/admin/downloads",
+      label: "Log de Descargas Excel",
       desc: "Registro de usuarios (email), modelos descargados y fecha/hora exacta",
-      isNew: true 
+      isNew: true
     },
   ];
 
@@ -49,7 +55,6 @@ export default function AdminPage() {
 
   return (
     <div className="space-y-10 animate-fade-in">
-      
       {/* CABECERA */}
       <header className="border-b border-slate-800 pb-5">
         <h1 className="text-2xl sm:text-3xl font-[900] tracking-tighter text-white uppercase italic">
@@ -67,7 +72,7 @@ export default function AdminPage() {
         </h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {managementLinks.map((link) => (
-            <Link 
+            <Link
               key={link.href}
               href={link.href}
               className="bg-[#0F172A] border border-slate-800 hover:border-blue-500/40 p-6 rounded-xl transition-all group shadow-sm flex flex-col justify-between"
@@ -142,7 +147,6 @@ export default function AdminPage() {
         </h2>
         <PriceSyncStatus />
       </section>
-
     </div>
   );
 }

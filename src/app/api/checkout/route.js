@@ -9,7 +9,6 @@ const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
 export async function POST(req) {
   try {
     const { priceId, email: bodyEmail, mode = "subscription" } = await req.json();
-
     if (!priceId) {
       return NextResponse.json({ error: "Se requiere el ID del precio" }, { status: 400 });
     }
@@ -28,23 +27,25 @@ export async function POST(req) {
     }
 
     if (!user && bodyEmail) {
-      const userCheck = await db("SELECT id, email FROM users WHERE LOWER(email) = LOWER($1) LIMIT 1", [bodyEmail]);
+      const userCheck = await db(
+        "SELECT id, email FROM users WHERE LOWER(email) = LOWER($1) LIMIT 1",
+        [bodyEmail]
+      );
       user = userCheck.rows[0] || null;
     }
 
     const customerEmail = user?.email || bodyEmail;
     const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
-
     const successUrl = user
       ? `${baseUrl}/dashboard?checkout=success&session_id={CHECKOUT_SESSION_ID}`
       : `${baseUrl}/setup-account?session_id={CHECKOUT_SESSION_ID}`;
-
     const cancelUrl = user ? `${baseUrl}/dashboard` : `${baseUrl}/`;
 
-    // 2. Crear sesión recurrente en Stripe pasando metadata en la sesión y en la suscripción
+    // 2. Crear sesión recurrente en Stripe permitiendo códigos promocionales
     const session = await stripe.checkout.sessions.create({
       locale: "en",
       mode,
+      allow_promotion_codes: true,
       payment_method_types: ["card"],
       ...(customerEmail ? { customer_email: customerEmail } : {}),
       client_reference_id: user?.id ? String(user.id) : undefined,

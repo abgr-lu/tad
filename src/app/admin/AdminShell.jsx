@@ -1,6 +1,5 @@
 // src/app/admin/AdminShell.jsx
 "use client";
-
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -62,6 +61,12 @@ const Icons = {
       <path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
     </svg>
   ),
+  Affiliates: () => (
+    <svg className="w-5 h-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M9.568 3H5.25A2.25 2.25 0 003 5.25v4.318c0 .597.237 1.17.659 1.591l9.581 9.581c.699.699 1.78.872 2.607.33a18.095 18.095 0 005.223-5.223c.542-.827.369-1.908-.33-2.607L11.16 3.66A2.25 2.25 0 009.568 3z" />
+      <path strokeLinecap="round" strokeLinejoin="round" d="M6 6h.008v.008H6V6z" />
+    </svg>
+  ),
   Menu: () => (
     <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
       <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />
@@ -77,6 +82,7 @@ const Icons = {
 const menuItems = [
   { href: "/admin", label: "Overview", icon: <Icons.Overview /> },
   { href: "/admin/users", label: "Usuarios", icon: <Icons.Users /> },
+  { href: "/admin/affiliates", label: "Afiliados", icon: <Icons.Affiliates /> },
   { href: "/admin/companies", label: "Compañías", icon: <Icons.Companies /> },
   { href: "/admin/vvalues", label: "V-Values", icon: <Icons.VValues /> },
   { href: "/admin/vsales", label: "V-Sales", icon: <Icons.VSales /> },
@@ -91,14 +97,12 @@ export default function AdminShell({ children }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const pathname = usePathname();
 
-  // Cerrar automáticamente el menú en móvil al navegar a otra sección
   useEffect(() => {
     setSidebarOpen(false);
   }, [pathname]);
 
   return (
     <div className="flex min-h-screen bg-slate-950 font-sans text-slate-100 antialiased selection:bg-blue-500/30">
-      {/* FONDO OSCURO (OVERLAY) EN MÓVIL CUANDO EL MENÚ ESTÁ ABIERTO */}
       {sidebarOpen && (
         <div
           className="fixed inset-0 z-40 bg-black/60 backdrop-blur-xs lg:hidden"
@@ -107,7 +111,6 @@ export default function AdminShell({ children }) {
         />
       )}
 
-      {/* MENÚ LATERAL */}
       <nav
         className={`fixed inset-y-0 left-0 z-50 w-64 bg-[#0F172A] border-r border-slate-800 p-6 flex flex-col justify-between shrink-0 transform transition-transform duration-200 ease-in-out lg:static lg:translate-x-0 ${
           sidebarOpen ? "translate-x-0" : "-translate-x-full"
@@ -134,7 +137,6 @@ export default function AdminShell({ children }) {
               </p>
             </Link>
 
-            {/* BOTÓN CERRAR (CRUZ) SOLO EN MÓVIL */}
             <button
               type="button"
               onClick={() => setSidebarOpen(false)}
@@ -181,9 +183,7 @@ export default function AdminShell({ children }) {
         </div>
       </nav>
 
-      {/* CONTENEDOR PRINCIPAL */}
       <div className="flex-1 flex flex-col min-w-0 bg-slate-950">
-        {/* CABECERA MÓVIL CON BOTÓN HAMBURGUESA */}
         <header className="lg:hidden sticky top-0 z-30 flex items-center justify-between px-4 py-3 bg-[#0F172A]/95 backdrop-blur border-b border-slate-800">
           <div className="flex items-center gap-2.5">
             <Icons.Root />
