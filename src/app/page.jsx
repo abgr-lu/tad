@@ -5,6 +5,7 @@ import Link from "next/link";
 import Image from "next/image";
 import Footer from "./components/footer";
 import LanguageSelector from "./components/LanguageSelector";
+import InstallAppButton from "@/components/InstallAppButton";
 import { useLanguage } from "@/context/LanguageContext";
 
 const Icons = {
@@ -26,6 +27,11 @@ const Icons = {
   Headset: () => (
     <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.75}>
       <path strokeLinecap="round" strokeLinejoin="round" d="M12 20.25c4.97 0 9-3.694 9-8.25s-4.03-8.25-9-8.25S3 7.43 3 12c0 2.104.859 4.023 2.273 5.48.432.447.74 1.04.586 1.641a4.483 4.483 0 01-.923 1.785A5.969 5.969 0 006 21c1.282 0 2.47-.402 3.445-1.087.81.22 1.668.337 2.555.337z" />
+    </svg>
+  ),
+  Check: () => (
+    <svg className="w-3.5 h-3.5 text-emerald-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
     </svg>
   ),
 };
@@ -52,11 +58,31 @@ export default function LandingPage() {
   const { t } = useLanguage();
   const L = t.landing;
   const [mousePos, setMousePos] = useState({ x: 50, y: 30 });
+  const [tceRate, setTceRate] = useState(48500);
+
+  // Cálculo dinámico realista al mover el deslizador de rates (25k - 80k)
+  const ratio = (tceRate - 25000) / (80000 - 25000); // 0 a 1
+  const pNav = (0.98 - ratio * 0.36).toFixed(2);
+  const evEbitda = (6.1 - ratio * 4.0).toFixed(1);
+  const fcfYield = (6.0 + ratio * 23.5).toFixed(1);
+  const divYield = (4.8 + ratio * 20.5).toFixed(1);
+  const pNavColor =
+    tceRate < 36000
+      ? "text-rose-400"
+      : tceRate < 58000
+      ? "text-amber-400"
+      : "text-emerald-400";
+
+  // Asegura que en la marquesina siempre salga 40+ en vez de 50+
+  const safeUniverseValue = (L.tickerUniverseValue || "40+ Listed Shipping Companies").replace(
+    /50/g,
+    "40"
+  );
 
   const tickerItems = [
     {
       label: L.tickerUniverseLabel,
-      value: L.tickerUniverseValue,
+      value: safeUniverseValue,
       badge: L.tickerUniverseBadge,
     },
     {
@@ -71,7 +97,7 @@ export default function LandingPage() {
     },
     {
       label: L.tickerSimLabel,
-      value: "CUSTOM TCE & DAYRATE STRESS TESTING",
+      value: "CUSTOM TCE STRESS TESTING · NAV SENSITIVITIES · ALERTS",
       badge: L.tickerSimBadge,
     },
   ];
@@ -86,7 +112,6 @@ export default function LandingPage() {
   return (
     <div className="dark min-h-screen flex flex-col bg-[#020C1B]">
       <style dangerouslySetInnerHTML={{ __html: TICKER_CSS }} />
-
       <main
         onMouseMove={handleMouseMove}
         className="relative flex-1 w-full bg-[#020E21] font-sans selection:bg-amber-400/30 selection:text-amber-200 overflow-hidden flex flex-col"
@@ -150,18 +175,15 @@ export default function LandingPage() {
               style={{ width: "auto" }}
               className="h-9 sm:h-11 md:h-12 object-contain drop-shadow-[0_4px_16px_rgba(0,0,0,0.5)] transition-transform duration-300 hover:scale-[1.03]"
             />
-            {/* Banderitas visibles a la derecha del logo en móvil */}
             <div className="sm:hidden">
               <LanguageSelector variant="dark" />
             </div>
           </div>
 
           <div className="flex items-center justify-center sm:justify-end gap-2.5 sm:gap-4 w-full sm:w-auto">
-            {/* Banderitas en tablet/escritorio */}
             <div className="hidden sm:block">
               <LanguageSelector variant="dark" />
             </div>
-
             <Link
               href="/signin"
               className="text-slate-200 hover:text-amber-300 font-bold text-[11px] sm:text-xs tracking-wider sm:tracking-widest uppercase transition-all px-3.5 sm:px-4 py-2.5 rounded-full border border-white/10 hover:border-amber-400/40 bg-white/[0.03] backdrop-blur-sm whitespace-nowrap"
@@ -180,10 +202,10 @@ export default function LandingPage() {
           </div>
         </nav>
 
-        {/* 4. CONTENIDO HERO + PREVIEW TERMINAL */}
+        {/* 4. CONTENIDO HERO + CTA PRINCIPAL + SIMULADOR CON DESLIZADOR DE RATES */}
         <div className="relative z-10 flex-1 flex flex-col items-center px-4 sm:px-6 md:px-10 pt-3 sm:pt-4 pb-16 w-full max-w-6xl mx-auto">
           <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center mb-14">
-            {/* COLUMNA IZQUIERDA: TITULAR Y PROPUESTA DE VALOR */}
+            {/* COLUMNA IZQUIERDA: TITULAR, PROPUESTA DE VALOR Y CTAs */}
             <div className="lg:col-span-7 flex flex-col items-center text-center lg:items-start lg:text-left">
               <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-blue-500/10 border border-blue-400/30 backdrop-blur-md mb-5">
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping shrink-0" />
@@ -192,16 +214,48 @@ export default function LandingPage() {
                 </span>
               </div>
 
-              <h1 className="text-3xl sm:text-5xl lg:text-[56px] font-[900] text-white leading-[1.1] tracking-tight drop-shadow-[0_4px_24px_rgba(0,0,0,0.6)]">
+              <h1 className="text-3xl sm:text-5xl lg:text-[54px] font-[900] text-white leading-[1.08] tracking-tight drop-shadow-[0_4px_24px_rgba(0,0,0,0.6)]">
                 {L.heroTitle1}{" "}
                 <span className="block mt-1 pb-2 leading-[1.15] bg-gradient-to-r from-amber-200 via-amber-400 to-amber-500 bg-clip-text text-transparent">
                   {L.heroTitle2}
                 </span>
               </h1>
 
-              <p className="mt-5 text-sm sm:text-base md:text-lg text-slate-200/95 font-medium max-w-xl leading-relaxed drop-shadow-sm">
+              <p className="mt-4 text-sm sm:text-base md:text-lg text-slate-200/95 font-medium max-w-xl leading-relaxed drop-shadow-sm">
                 {L.heroSubtitle}
               </p>
+
+              {/* BOTONES DE ACCIÓN EN EL HERO */}
+              <div className="mt-6 flex flex-col sm:flex-row items-center gap-3 w-full sm:w-auto">
+                <Link
+                  href="/signup"
+                  className="group relative overflow-hidden w-full sm:w-auto inline-flex items-center justify-center gap-2.5 bg-gradient-to-b from-[#FFD24C] via-[#FFAE00] to-[#E08E00] text-[#021B3D] px-7 py-3.5 rounded-full font-[900] text-sm tracking-tight shadow-[0_8px_28px_rgba(255,174,0,0.45)] border border-amber-100/70 hover:scale-[1.03] transition-all cursor-pointer whitespace-nowrap"
+                >
+                  <span className="absolute inset-0 -translate-x-full group-hover:translate-x-full transition-transform duration-1000 bg-gradient-to-r from-transparent via-white/45 to-transparent pointer-events-none" />
+                  <span>{L.freeTrial}</span>
+                  <span className="transition-transform duration-200 group-hover:translate-x-1">
+                    &rarr;
+                  </span>
+                </Link>
+
+                <InstallAppButton variant="landing" className="w-full sm:w-auto py-3.5 px-6" />
+              </div>
+
+              {/* MICROTEXTO DE CONFIANZA JUNTO AL CTA */}
+              <div className="mt-3.5 flex flex-wrap items-center justify-center lg:justify-start gap-x-4 gap-y-1.5 text-[11px] font-semibold text-slate-300">
+                <span className="inline-flex items-center gap-1.5">
+                  <Icons.Check />
+                  24h Free Trial
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <Icons.Check />
+                  No credit card required
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <Icons.Check />
+                  Cancel anytime
+                </span>
+              </div>
 
               {/* MINI MÉTRICAS DE CREDIBILIDAD */}
               <div className="mt-7 w-full flex flex-wrap items-center justify-center lg:justify-start gap-4 sm:gap-5 pt-5 border-t border-white/10">
@@ -213,9 +267,7 @@ export default function LandingPage() {
                     {L.statStocks}
                   </div>
                 </div>
-
                 <div className="h-8 w-px bg-white/10" />
-
                 <div className="text-center lg:text-left">
                   <div className="text-xl sm:text-2xl font-black text-white tracking-tight">
                     7<span className="text-blue-400"> {L.statSectorsTitle}</span>
@@ -224,9 +276,7 @@ export default function LandingPage() {
                     Tankers · Bulk · Gas · Offshore
                   </div>
                 </div>
-
                 <div className="h-8 w-px bg-white/10 hidden sm:block" />
-
                 <div className="hidden sm:block text-center lg:text-left">
                   <div className="text-xl sm:text-2xl font-black text-emerald-400 tracking-tight">
                     Interactive TCE
@@ -238,10 +288,12 @@ export default function LandingPage() {
               </div>
             </div>
 
-            {/* COLUMNA DERECHA: TARJETA VISUAL DE TERMINAL INTERACTIVO */}
+            {/* COLUMNA DERECHA: SIMULADOR INTERACTIVO CON DESLIZADOR DE RATES */}
             <div className="lg:col-span-5 w-full max-w-md mx-auto lg:max-w-none">
               <div className="relative rounded-2xl bg-gradient-to-b from-[#0C2342]/90 to-[#061529]/95 border border-blue-400/30 p-4 sm:p-5 shadow-[0_20px_50px_rgba(0,0,0,0.65)] backdrop-blur-xl">
                 <div className="absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-amber-400/70 to-transparent" />
+
+                {/* Cabecera */}
                 <div className="flex items-center justify-between gap-2 pb-3.5 mb-4 border-b border-white/10">
                   <div className="flex items-center gap-2 min-w-0">
                     <span className="w-2.5 h-2.5 rounded-full bg-rose-500/80 shrink-0" />
@@ -252,72 +304,65 @@ export default function LandingPage() {
                     </span>
                   </div>
                   <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 shrink-0 whitespace-nowrap">
-                    NAV &amp; FCF MODEL
+                    LIVE PREVIEW
                   </span>
                 </div>
 
-                <div className="space-y-2.5">
-                  <div className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-white/[0.03] border border-white/5 hover:border-blue-400/30 transition-colors">
-                    <div className="min-w-0">
-                      <div className="text-[11px] text-slate-400 font-semibold truncate">
-                        
-                      </div>
-                      <div className="text-sm font-extrabold text-white">
-                        P / NAV Multiple
-                      </div>
-                    </div>
-                    <div className="text-right shrink-0">
-                      <div className="text-sm font-black text-amber-400">0.78x</div>
-                      <div className="text-[10px] text-emerald-400 font-semibold">
-                        
-                      </div>
-                    </div>
+                {/* Deslizador interactivo de TCE Rates */}
+                <div className="mb-4 p-3.5 rounded-xl bg-slate-950/60 border border-amber-400/30">
+                  <div className="flex items-center justify-between text-[11px] font-bold mb-2">
+                    <span className="text-slate-300">{L.terminalSensitivity}</span>
+                    <span className="text-amber-400 text-sm font-black whitespace-nowrap">
+                      ${tceRate.toLocaleString("en-US")} {L.terminalPerDay}
+                    </span>
                   </div>
 
-                  <div className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-white/[0.03] border border-white/5 hover:border-blue-400/30 transition-colors">
-                    <div className="min-w-0">
-                      <div className="text-[11px] text-slate-400 font-semibold truncate">
-                      
-                      </div>
-                      <div className="text-sm font-extrabold text-white">
-                        Adjusted EV / EBITDA
-                      </div>
-                    </div>
-                    <div className="text-right shrink-0">
-                      <div className="text-sm font-black text-blue-300">3.4x</div>
-                      <div className="text-[10px] text-slate-300 font-semibold">
-                        
-                      </div>
-                    </div>
-                  </div>
+                  <input
+                    type="range"
+                    min={25000}
+                    max={80000}
+                    step={500}
+                    value={tceRate}
+                    onChange={(e) => setTceRate(Number(e.target.value))}
+                    aria-label="Simulate TCE Dayrate"
+                    className="w-full h-2 rounded-lg appearance-none cursor-pointer bg-slate-800 accent-amber-400"
+                  />
 
-                  <div className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-white/[0.03] border border-white/5 hover:border-blue-400/30 transition-colors">
-                    <div className="min-w-0">
-                      <div className="text-[11px] text-slate-400 font-semibold truncate">
-                       
-                      </div>
-                      <div className="text-sm font-extrabold text-white">
-                        Projected Dividend Yield
-                      </div>
-                    </div>
-                    <div className="text-right shrink-0">
-                      <div className="text-sm font-black text-emerald-400">14.6%</div>
-                      <div className="text-[10px] text-amber-300 font-semibold">
-                        
-                      </div>
-                    </div>
+                  <div className="mt-2 flex items-center justify-center gap-1.5 text-[10px] font-bold tracking-wide text-amber-300/95">
+                    <span className="animate-pulse">&larr;</span>
+                    <span>Drag the rate slider to see multiples move</span>
+                    <span className="animate-pulse">&rarr;</span>
                   </div>
                 </div>
 
-                <div className="mt-4 pt-3.5 border-t border-white/10">
-                  <div className="flex justify-between items-center gap-2 text-[11px] font-bold mb-1.5">
-                    <span className="text-slate-300">{L.terminalSensitivity}</span>
-                    <span className="text-amber-400 whitespace-nowrap">
-                      $48,500 {L.terminalPerDay}
+                {/* Resultados dinámicos según el deslizador */}
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-white/[0.03] border border-white/5 transition-all">
+                    <span className="text-sm font-extrabold text-white">P / NAV Multiple</span>
+                    <span className={`text-sm font-black transition-colors ${pNavColor}`}>
+                      {pNav}x
                     </span>
                   </div>
-                  <div className="w-full h-2 rounded-full bg-slate-800 overflow-hidden p-0.5">
-                    <div className="h-full w-3/4 rounded-full bg-gradient-to-r from-blue-500 via-cyan-400 to-amber-400" />
+
+                  <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-white/[0.03] border border-white/5 transition-all">
+                    <span className="text-sm font-extrabold text-white">Adjusted EV / EBITDA</span>
+                    <span className="text-sm font-black text-blue-300">
+                      {evEbitda}x
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-white/[0.03] border border-white/5 transition-all">
+                    <span className="text-sm font-extrabold text-white">FCF Yield</span>
+                    <span className="text-sm font-black text-cyan-300">
+                      {fcfYield}%
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-white/[0.03] border border-white/5 transition-all">
+                    <span className="text-sm font-extrabold text-white">Projected Dividend Yield</span>
+                    <span className="text-sm font-black text-emerald-400">
+                      {divYield}%
+                    </span>
                   </div>
                 </div>
               </div>
@@ -338,9 +383,7 @@ export default function LandingPage() {
                     sizes="(max-width: 768px) 50vw, 280px"
                     priority
                     className="object-cover transition-transform duration-700 ease-out group-hover:scale-110 pointer-events-none"
-                    style={{
-                      objectPosition: "80% center",
-                    }}
+                    style={{ objectPosition: "80% center" }}
                   />
                   <div className="absolute inset-0 bg-gradient-to-r from-transparent via-transparent to-[#061C38]" />
                 </div>
@@ -404,10 +447,38 @@ export default function LandingPage() {
             </div>
           </div>
 
+          {/* 5.5 FRANJA DE VALOR PARA CONVERSIÓN */}
+          <div className="w-full mt-11 grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="rounded-xl bg-[#081A33]/75 border border-blue-400/15 p-5 backdrop-blur-md">
+              <div className="text-xs font-black uppercase tracking-wider text-amber-400 mb-1.5">
+                01 · Save Hours of Modeling
+              </div>
+              <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                Skip reconciling quarterly reports, debt schedules, and fleet updates by hand. Everything is structured in institutional-grade Excel models.
+              </p>
+            </div>
+            <div className="rounded-xl bg-[#081A33]/75 border border-blue-400/15 p-5 backdrop-blur-md">
+              <div className="text-xs font-black uppercase tracking-wider text-blue-300 mb-1.5">
+                02 · Stress-Test Any Scenario
+              </div>
+              <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                Plug in your own TCE dayrates and instantly see NAV sensitivities, FCF yield, net debt, and dividend capacity shift across 40+ listed companies.
+              </p>
+            </div>
+            <div className="rounded-xl bg-[#081A33]/75 border border-blue-400/15 p-5 backdrop-blur-md">
+              <div className="text-xs font-black uppercase tracking-wider text-emerald-400 mb-1.5">
+                03 · Alerts, Web &amp; Mobile Ready
+              </div>
+              <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                Set custom alerts and monitor valuations from desktop or our mobile app so you never miss a filing or price move.
+              </p>
+            </div>
+          </div>
+
           {/* 6. BANNER CTA PREMIUM CON EFECTO SHIMMER */}
           <Link
             href="/signup"
-            className="group w-full mt-11 relative block rounded-2xl overflow-hidden shadow-[0_20px_50px_rgba(0,0,0,0.6)] border border-amber-400/60 bg-gradient-to-r from-[#021226] via-[#042A58] to-[#02142B] transition-all duration-300 hover:border-amber-300 hover:shadow-[0_20px_60px_rgba(251,191,36,0.22)]"
+            className="group w-full mt-10 relative block rounded-2xl overflow-hidden shadow-[0_20px_50px_rgba(0,0,0,0.6)] border border-amber-400/60 bg-gradient-to-r from-[#021226] via-[#042A58] to-[#02142B] transition-all duration-300 hover:border-amber-300 hover:shadow-[0_20px_60px_rgba(251,191,36,0.22)]"
           >
             <div className="relative w-full h-[105px] sm:h-[125px] md:h-[140px] flex items-center justify-center px-6 overflow-hidden">
               <div className="absolute -left-12 -top-12 sm:-left-16 sm:-top-16 w-52 sm:w-72 h-52 sm:h-72 rounded-full bg-gradient-to-br from-cyan-400/45 via-blue-500/20 to-transparent blur-xl pointer-events-none group-hover:scale-110 transition-transform duration-700" />

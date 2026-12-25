@@ -85,7 +85,7 @@ const TRANSLATIONS = {
   en: {
     landing: {
       tickerUniverseLabel: "UNIVERSE",
-      tickerUniverseValue: "50+ LISTED EQUITIES",
+      tickerUniverseValue: "40+ LISTED EQUITIES",
       tickerUniverseBadge: "LIVE",
       tickerSegmentsLabel: "SEGMENTS",
       tickerSegmentsBadge: "ALL-IN-ONE",
@@ -477,7 +477,7 @@ const TRANSLATIONS = {
   es: {
     landing: {
       tickerUniverseLabel: "UNIVERSO",
-      tickerUniverseValue: "50+ ACCIONES COTIZADAS",
+      tickerUniverseValue: "40+ ACCIONES COTIZADAS",
       tickerUniverseBadge: "EN VIVO",
       tickerSegmentsLabel: "SEGMENTOS",
       tickerSegmentsBadge: "TODO EN UNO",
@@ -869,7 +869,7 @@ const TRANSLATIONS = {
   el: {
     landing: {
       tickerUniverseLabel: "ΣΥΜΠΑΝ",
-      tickerUniverseValue: "50+ ΕΙΣΗΓΜΕΝΕΣ ΜΕΤΟΧΕΣ",
+      tickerUniverseValue: "40+ ΕΙΣΗΓΜΕΝΕΣ ΜΕΤΟΧΕΣ",
       tickerUniverseBadge: "LIVE",
       tickerSegmentsLabel: "ΚΛΑΔΟΙ",
       tickerSegmentsBadge: "ΟΛΑ ΣΕ ΕΝΑ",
@@ -1260,7 +1260,7 @@ const TRANSLATIONS = {
   no: {
     landing: {
       tickerUniverseLabel: "UNIVERS",
-      tickerUniverseValue: "50+ BØRSNOTERTE AKSJER",
+      tickerUniverseValue: "40+ BØRSNOTERTE AKSJER",
       tickerUniverseBadge: "LIVE",
       tickerSegmentsLabel: "SEGMENTER",
       tickerSegmentsBadge: "ALT-I-ETT",
@@ -1651,7 +1651,7 @@ const TRANSLATIONS = {
   sv: {
     landing: {
       tickerUniverseLabel: "UNIVERSUM",
-      tickerUniverseValue: "50+ NOTERADE AKTIER",
+      tickerUniverseValue: "40+ NOTERADE AKTIER",
       tickerUniverseBadge: "LIVE",
       tickerSegmentsLabel: "SEGMENT",
       tickerSegmentsBadge: "ALLT-I-ETT",
@@ -1905,7 +1905,7 @@ const TRANSLATIONS = {
     excelPlatform: {
       verifyingAccess: "Verifierar åtkomst till Excel Platform...",
       restrictedTitle: "Begränsad Åtkomst",
-      restrictedBodyBefore: "Din nuvarande plan inkluderer inte aktiv åtkomst till ",
+      restrictedBodyBefore: "Din nuvarande plan inkluderar inte aktiv åtkomst till ",
       restrictedBodyAfter:
         ". Kontakta support eller uppgradera ditt abonnemang för att låsa upp Excel-modellerna.",
       backToDashboard: "← Tillbaka till Översikt",
@@ -2042,7 +2042,7 @@ const TRANSLATIONS = {
   da: {
     landing: {
       tickerUniverseLabel: "UNIVERS",
-      tickerUniverseValue: "50+ BØRSNOTEREDE AKTIER",
+      tickerUniverseValue: "40+ BØRSNOTEREDE AKTIER",
       tickerUniverseBadge: "LIVE",
       tickerSegmentsLabel: "SEGMENTER",
       tickerSegmentsBadge: "ALT-I-ÉN",
@@ -2260,7 +2260,7 @@ const TRANSLATIONS = {
       resetRates: "Nulstil Rater",
       targetQuarter: "Kvartal:",
       vesselsWord: "skibe",
-      tableHeader: "Drifts- & Værdiansættelsesoversikt",
+      tableHeader: "Drifts- & Værdiansættelsesoversigt",
       metricCol: "Nøgletal",
       secBalanceNav: "Dynamisk Balance, NAV & NTM-multipler",
       secBalanceNoNav: "Dynamisk Balance & NTM-multipler",
@@ -2279,7 +2279,7 @@ const TRANSLATIONS = {
       secFleetCbm: "Flådevolumen (CBMs) & Fragtindtægter",
       secFleetContainer: "Flådevolumen (TEUs) & Fragtindtægter",
       secFleetDay: "Driftsdage & TCE-indtægter",
-      secFleetCbmMob: "Flådevolumen (CBMs) & Fragt",
+      secFleetCbmMob: "Flådevolumen (CBMs) & Frakt",
       secFleetContainerMob: "Flådevolumen (TEUs) & Fragt",
       secFleetDayMob: "Driftsdage & TCE",
       volAndRate: "Volumen &",
@@ -2299,7 +2299,7 @@ const TRANSLATIONS = {
       restrictedBodyBefore: "Din nuværende plan inkluderer ikke aktiv adgang til ",
       restrictedBodyAfter:
         ". Kontakt support eller opgrader dit abonnement for at låse op for Excel-modellerne.",
-      backToDashboard: "← Tilbake til Oversigt",
+      backToDashboard: "← Tilbage til Oversigt",
       badge: "Institutionelle Modeller · .XLSX",
       titleStart: "Finansielle Excel-",
       titleHighlight: "Modeller",
@@ -2365,7 +2365,7 @@ const TRANSLATIONS = {
         "Tilføj et kort nu for øjeblikkelig adgang til premium shipping- og Excel-moduler.",
       redirectingBtn: "Viderestiller...",
       addCardBtn: "+ Tilføj Kort",
-      securityTitle: "Sikkerhet & Adgangskode",
+      securityTitle: "Sikkerhed & Adgangskode",
       securitySubtitle:
         "Opdater din adgangskode regelmæssigt for at beskytte dine data.",
       currentPassLabel: "Nuværende Adgangskode",
@@ -2392,13 +2392,13 @@ const TRANSLATIONS = {
       titleStart: "Kunde-",
       titleHighlight: "support",
       subtitle:
-        "Direkte kommunikationskanal med analytikere og utviklere hos Ourios Analytics.",
+        "Direkte kommunikationskanal med analytikere og udviklere hos Ourios Analytics.",
       deskOnline: "Prioriteret Support Online",
       dispatchTitle: "Send Supporthenvendelse",
       directQueue: "Direkte Kø",
       successBanner:
         "✅ Henvendelse sendt. Vores team gennemgår sagen og vender tilbage hurtigst muligt.",
-      errorPrefix: "❌ Feil:",
+      errorPrefix: "❌ Fejl:",
       defaultDispatchError: "Kunne ikke sende beskeden.",
       quickTopicsLabel: "Hurtige Emner",
       topics: [
@@ -2411,7 +2411,7 @@ const TRANSLATIONS = {
       subjectPlaceholder: "f.eks. Spørgsmål om værdiansættelse eller TCE-simulator",
       descLabel: "Detaljeret Beskrivelse",
       charsSuffix: "tegn",
-      descPlaceholder: "Angiv tekniske parametre, tickersymbol eller detaljer...",
+      descPlaceholder: "Angiv tekniske parametere, tickersymbol eller detaljer...",
       submittingBtn: "Sender...",
       submitBtn: "Send Supportticket",
       slaTitle: "Institutionel SLA & Dækning",
@@ -2433,7 +2433,7 @@ const TRANSLATIONS = {
   nl: {
     landing: {
       tickerUniverseLabel: "UNIVERSUM",
-      tickerUniverseValue: "50+ BEURSGENOTEERDE AANDELEN",
+      tickerUniverseValue: "40+ BEURSGENOTEERDE AANDELEN",
       tickerUniverseBadge: "LIVE",
       tickerSegmentsLabel: "SEGMENTEN",
       tickerSegmentsBadge: "ALL-IN-ONE",
@@ -2824,7 +2824,7 @@ const TRANSLATIONS = {
   fr: {
     landing: {
       tickerUniverseLabel: "UNIVERS",
-      tickerUniverseValue: "50+ ACTIONS COTÉES",
+      tickerUniverseValue: "40+ ACTIONS COTÉES",
       tickerUniverseBadge: "EN DIRECT",
       tickerSegmentsLabel: "SEGMENTS",
       tickerSegmentsBadge: "TOUT-EN-UN",
@@ -3289,7 +3289,7 @@ const TRANSLATIONS = {
   pt: {
     landing: {
       tickerUniverseLabel: "UNIVERSO",
-      tickerUniverseValue: "50+ AÇÕES COTADAS",
+      tickerUniverseValue: "40+ AÇÕES COTADAS",
       tickerUniverseBadge: "AO VIVO",
       tickerSegmentsLabel: "SEGMENTOS",
       tickerSegmentsBadge: "TUDO EM UM",
@@ -3680,7 +3680,7 @@ const TRANSLATIONS = {
   it: {
     landing: {
       tickerUniverseLabel: "UNIVERSO",
-      tickerUniverseValue: "50+ AZIONI QUOTATE",
+      tickerUniverseValue: "40+ AZIONI QUOTATE",
       tickerUniverseBadge: "LIVE",
       tickerSegmentsLabel: "SEGMENTI",
       tickerSegmentsBadge: "TUTTO IN UNO",
@@ -4129,7 +4129,6 @@ function detectBrowserLanguage() {
     Array.isArray(navigator.languages) && navigator.languages.length > 0
       ? navigator.languages
       : [navigator.language || navigator.userLanguage || ""];
-
   for (const raw of candidates) {
     const base = String(raw || "").trim().toLowerCase().split("-")[0];
     const normalized = base === "nb" || base === "nn" ? "no" : base;
@@ -4150,7 +4149,6 @@ export function LanguageProvider({ children }) {
       saved && SUPPORTED_LANGS.includes(saved)
         ? saved
         : detectBrowserLanguage();
-
     setLang(resolved);
     if (typeof document !== "undefined") {
       document.documentElement.lang = resolved;
@@ -4160,19 +4158,15 @@ export function LanguageProvider({ children }) {
   // 2. Protege tickers, trimestres y siglas financieras frente a traductores automáticos
   useEffect(() => {
     if (typeof document === "undefined") return;
-
     const markProtectedElements = () => {
       const candidates = document.querySelectorAll(
         "span, th, td, h1, h2, div[title]"
       );
-
       candidates.forEach((el) => {
         if (el.getAttribute("translate") === "no") return;
         if (el.children.length > 2) return;
-
         const text = (el.textContent || "").trim();
         if (!text || text.length > 65) return;
-
         const isTickerLike = /^\(?[A-Z]{2,6}(\.[A-Z]{2})?\)?$/.test(text);
         const isQuarterLike = /^Q[1-4](\s+\d{4}|\/\d{2})$/.test(text);
         const hasFinancialTerm = PROTECTED_FINANCIAL_TERMS.some(
@@ -4182,18 +4176,15 @@ export function LanguageProvider({ children }) {
             text.endsWith(` ${term}`) ||
             text.includes(`(${term})`)
         );
-
         if (isTickerLike || isQuarterLike || hasFinancialTerm) {
           el.setAttribute("translate", "no");
           el.classList.add("notranslate");
         }
       });
     };
-
     markProtectedElements();
     const observer = new MutationObserver(() => markProtectedElements());
     observer.observe(document.body, { childList: true, subtree: true });
-
     return () => observer.disconnect();
   }, [lang]);
 
