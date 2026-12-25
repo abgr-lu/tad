@@ -129,15 +129,15 @@ const TRANSLATIONS = {
       trustCancel: "Cancel anytime",
       statSimTitle: "Interactive TCE",
       sliderHint: "Drag the slider",
-      value1Title: "01 · Save Hours of Modeling",
+      value1Title: "01 · Interactive Valuation Simulator",
       value1Desc:
-        "Skip reconciling quarterly reports, debt schedules, and fleet updates by hand. Everything is structured in institutional-grade Excel models.",
-      value2Title: "02 · Stress-Test Any Scenario",
+        "Just drag the slider and instantly see Adj. EV/EBITDA, Adj. P/E, MCap/FCF, and dividend capacity shift across 40+ listed companies.",
+      value2Title: "02 · Alerts & NAV Sensitivity",
       value2Desc:
-        "Plug in your own TCE dayrates and instantly see NAV sensitivities, FCF yield, net debt, and dividend capacity shift across 40+ listed companies.",
-      value3Title: "03 · Alerts, Web & Mobile Ready",
+        "Set custom alerts, explore the NAV sensitivity table, and monitor valuations from desktop or our mobile app.",
+      value3Title: "03 · Sector Rankings & Filters",
       value3Desc:
-        "Set custom alerts and monitor valuations from desktop or our mobile app so you never miss a filing or price move.",
+        "Filter by sector and sort all companies by EV/EBITDA to spot the cheapest opportunities in seconds.",
     },
     footer: {
       rights: "All rights reserved.",
@@ -536,15 +536,15 @@ const TRANSLATIONS = {
       trustCancel: "Cancela cuando quieras",
       statSimTitle: "TCE Interactivo",
       sliderHint: "Arrastra el deslizador",
-      value1Title: "01 · Ahorra Horas de Modelado",
+      value1Title: "01 · Simulador Interactivo de Valoración",
       value1Desc:
-        "Olvídate de conciliar informes trimestrales, calendarios de deuda y flotas a mano. Todo está estructurado en modelos Excel institucionales.",
-      value2Title: "02 · Estresa Cualquier Escenario",
+        "Solo arrastra el deslizador y ve al instante cómo cambian Adj. EV/EBITDA, Adj. P/E, MCap/FCF y la capacidad de dividendo en más de 40 cotizadas.",
+      value2Title: "02 · Alertas y Sensibilidad NAV",
       value2Desc:
-        "Introduce tus propias tarifas TCE diarias y ve al instante cómo cambian las sensibilidades de NAV, FCF yield, deuda neta y dividendos en más de 40 cotizadas.",
-      value3Title: "03 · Alertas, Web y Móvil",
+        "Configura alertas personalizadas, explora la tabla de sensibilidad de NAV y sigue las valoraciones desde el ordenador o nuestra app móvil.",
+      value3Title: "03 · Rankings y Filtros por Sector",
       value3Desc:
-        "Configura alertas personalizadas y sigue las valoraciones desde el ordenador o nuestra app móvil para no perderte ningún hecho relevante ni movimiento.",
+        "Filtra por sector y ordena todas las compañías por EV/EBITDA para detectar las oportunidades más baratas en segundos.",
     },
     footer: {
       rights: "Todos los derechos reservados.",
@@ -943,15 +943,15 @@ const TRANSLATIONS = {
       trustCancel: "Ακύρωση ανά πάσα στιγμή",
       statSimTitle: "Διαδραστικό TCE",
       sliderHint: "Σύρετε τον ρυθμιστή",
-      value1Title: "01 · Εξοικονομήστε Ώρες Μοντελοποίησης",
+      value1Title: "01 · Διαδραστικός Προσομοιωτής Αποτίμησης",
       value1Desc:
-        "Αποφύγετε τη χειροκίνητη συμφωνία τριμηνιαίων εκθέσεων, δανειακών υποχρεώσεων και στόλων. Όλα είναι δομημένα σε θεσμικά μοντέλα Excel.",
-      value2Title: "02 · Δοκιμάστε Κάθε Σενάριο",
+        "Απλώς σύρετε τον ρυθμιστή και δείτε άμεσα πώς μεταβάλλονται τα Adj. EV/EBITDA, Adj. P/E, MCap/FCF και η ικανότητα μερίσματος σε 40+ εισηγμένες εταιρείες.",
+      value2Title: "02 · Ειδοποιήσεις & Ευαισθησία NAV",
       value2Desc:
-        "Εισάγετε τους δικούς σας ημερήσιους ναύλους TCE και δείτε άμεσα τις ευαισθησίες NAV, το FCF yield, το καθαρό χρέος και τα μερίσματα σε 40+ εισηγμένες εταιρείες.",
-      value3Title: "03 · Ειδοποιήσεις, Web & Κινητό",
+        "Ορίστε εξατομικευμένες ειδοποιήσεις, εξερευνήστε τον πίνακα ευαισθησίας NAV και παρακολουθήστε τις αποτιμήσεις από υπολογιστή ή την εφαρμογή μας για κινητά.",
+      value3Title: "03 · Κατατάξεις & Φίλτρα Κλάδων",
       value3Desc:
-        "Ορίστε εξατομικευμένες ειδοποιήσεις και παρακολουθήστε τις αποτιμήσεις από υπολογιστή ή την εφαρμογή για κινητά.",
+        "Φιλτράρετε ανά κλάδο και ταξινομήστε όλες τις εταιρείες με βάση το EV/EBITDA για να εντοπίσετε τις φθηνότερες ευκαιρίες σε δευτερόλεπτα.",
     },
     footer: {
       rights: "Με επιφύλαξη παντός δικαιώματος.",
@@ -1349,15 +1349,15 @@ const TRANSLATIONS = {
       trustCancel: "Avslutt når som helst",
       statSimTitle: "Interaktiv TCE",
       sliderHint: "Dra i glidebryteren",
-      value1Title: "01 · Spar Timer med Modellering",
+      value1Title: "01 · Interaktiv Verdsettelsessimulator",
       value1Desc:
-        "Slipp å avstemme kvartalsrapporter, gjeldsplaner og flåteoppdateringer manuelt. Alt er strukturert i institusjonelle Excel-modeller.",
-      value2Title: "02 · Stresstest Alle Scenarioer",
+        "Bare dra i glidebryteren og se umiddelbart hvordan Adj. EV/EBITDA, Adj. P/E, MCap/FCF og utbyttekapasitet endrer seg på tvers av 40+ børsnoterte selskaper.",
+      value2Title: "02 · Varsler & NAV-sensitivitet",
       value2Desc:
-        "Legg inn egne TCE-dagrater og se umiddelbart hvordan NAV-sensitivitet, FCF yield, netto gjeld og utbyttekapasitet endrer seg på tvers av 40+ børsnoterte selskaper.",
-      value3Title: "03 · Varsler, Web & Mobilklar",
+        "Sett opp egne varsler, utforsk NAV-sensitivitetstabellen og følg verdsettelser fra desktop eller vår mobilapp.",
+      value3Title: "03 · Sektorrangering & Filtre",
       value3Desc:
-        "Sett opp egne varsler og følg verdsettelser fra desktop eller vår mobilapp slik at du aldri går glipp av en børsmelding eller kursbevegelse.",
+        "Filtrer etter sektor og sorter alle selskaper etter EV/EBITDA for å finne de billigste mulighetene på sekunder.",
     },
     footer: {
       rights: "Alle rettigheter forbeholdt.",
@@ -1755,15 +1755,15 @@ const TRANSLATIONS = {
       trustCancel: "Avsluta när som helst",
       statSimTitle: "Interaktiv TCE",
       sliderHint: "Dra i reglaget",
-      value1Title: "01 · Spara Timmar av Modellering",
+      value1Title: "01 · Interaktiv Värderingssimulator",
       value1Desc:
-        "Slipp stämma av kvartalsrapporter, skuldscheman och flottuppdateringar för hand. Allt är strukturerat i institutionella Excel-modeller.",
-      value2Title: "02 · Stresstesta Alla Scenarier",
+        "Dra bara i reglaget och se direkt hur Adj. EV/EBITDA, Adj. P/E, MCap/FCF och utdelningskapacitet förändras i 40+ noterade bolag.",
+      value2Title: "02 · Varningar & NAV-känslighet",
       value2Desc:
-        "Ange dina egna TCE-dagsrater och se direkt hur NAV-känslighet, FCF yield, nettoskuld och utdelningskapacitet förändras i 40+ noterade bolag.",
-      value3Title: "03 · Varningar, Webb & Mobilredo",
+        "Skapa anpassade varningar, utforska NAV-känslighetstabellen och följ värderingar från datorn eller vår mobilapp.",
+      value3Title: "03 · Sektorrankning & Filter",
       value3Desc:
-        "Skapa anpassade varningar och följ värderingar från datorn eller vår mobilapp så att du aldrig missar en rapport eller kursrörelse.",
+        "Filtrera efter sektor och sortera alla bolag efter EV/EBITDA för att hitta de billigaste möjligheterna på några sekunder.",
     },
     footer: {
       rights: "Alla rättigheter förbehållna.",
@@ -2161,15 +2161,15 @@ const TRANSLATIONS = {
       trustCancel: "Opsig når som helst",
       statSimTitle: "Interaktiv TCE",
       sliderHint: "Træk i skyderen",
-      value1Title: "01 · Spar Timer på Modellering",
+      value1Title: "01 · Interaktiv Værdiansættelsessimulator",
       value1Desc:
-        "Slip for manuel afstemning af kvartalsrapporter, gældsplaner og flådeopdateringer. Alt er struktureret i institutionelle Excel-modeller.",
-      value2Title: "02 · Stresstest Ethvert Scenarie",
+        "Træk blot i skyderen og se straks hvordan Adj. EV/EBITDA, Adj. P/E, MCap/FCF og udbyttekapacitet ændrer sig i 40+ børsnoterede selskaber.",
+      value2Title: "02 · Advarsler & NAV-følsomhed",
       value2Desc:
-        "Indtast dine egne TCE-dagrater og se straks hvordan NAV-følsomhed, FCF yield, nettogæld og udbyttekapacitet ændrer sig i 40+ børsnoterede selskaber.",
-      value3Title: "03 · Advarsler, Web & Mobilklar",
+        "Opsæt personlige advarsler, udforsk NAV-følsomhedstabellen og følg værdiansættelser fra desktop eller vores mobilapp.",
+      value3Title: "03 · Sektorrangering & Filtre",
       value3Desc:
-        "Opsæt personlige advarsler og følg værdiansættelser fra desktop eller vores mobilapp, så du aldrig går glip af en meddelelse eller kursbevægelse.",
+        "Filtrer efter sektor og sorter alle selskaber efter EV/EBITDA for at finde de billigste muligheder på få sekunder.",
     },
     footer: {
       rights: "Alle rettigheder forbeholdes.",
@@ -2567,15 +2567,15 @@ const TRANSLATIONS = {
       trustCancel: "Altijd opzegbaar",
       statSimTitle: "Interactieve TCE",
       sliderHint: "Sleep de schuifregelaar",
-      value1Title: "01 · Bespaar Uren aan Modellering",
+      value1Title: "01 · Interactieve Waarderingssimulator",
       value1Desc:
-        "Geen handmatige reconciliatie meer van kwartaalrapporten, schuldschema's en vlootupdates. Alles is gestructureerd in institutionele Excel-modellen.",
-      value2Title: "02 · Stresstest Elk Scenario",
+        "Sleep de schuifregelaar en zie direct hoe Adj. EV/EBITDA, Adj. P/E, MCap/FCF en de dividendcapaciteit verschuiven bij 40+ beursgenoteerde bedrijven.",
+      value2Title: "02 · Alerts & NAV-gevoeligheid",
       value2Desc:
-        "Vul uw eigen TCE-dagtarieven in en zie direct hoe NAV-gevoeligheden, FCF yield, nettoschuld en dividendcapaciteit verschuiven bij 40+ beursgenoteerde bedrijven.",
-      value3Title: "03 · Alerts, Web & Mobiel",
+        "Stel aangepaste alerts in, bekijk de NAV-gevoeligheidstabel en volg waarderingen via desktop of onze mobiele app.",
+      value3Title: "03 · Sectorrankings & Filters",
       value3Desc:
-        "Stel aangepaste alerts in en volg waarderingen via desktop of onze mobiele app zodat u nooit een melding of koersbeweging mist.",
+        "Filter op sector en sorteer alle bedrijven op EV/EBITDA om de goedkoopste kansen binnen enkele seconden te vinden.",
     },
     footer: {
       rights: "Alle rechten voorbehouden.",
@@ -2973,15 +2973,15 @@ const TRANSLATIONS = {
       trustCancel: "Résiliation à tout moment",
       statSimTitle: "TCE Interactif",
       sliderHint: "Glissez le curseur",
-      value1Title: "01 · Gagnez des Heures de Modélisation",
+      value1Title: "01 · Simulateur Interactif de Valorisation",
       value1Desc:
-        "Fini la réconciliation manuelle des rapports trimestriels, échéanciers de dette et flottes. Tout est structuré dans des modèles Excel institutionnels.",
-      value2Title: "02 · Testez Tous les Scénarios",
+        "Faites glisser le curseur et voyez instantanément évoluer Adj. EV/EBITDA, Adj. P/E, MCap/FCF et la capacité de dividende sur plus de 40 sociétés cotées.",
+      value2Title: "02 · Alertes & Sensibilité NAV",
       value2Desc:
-        "Saisissez vos propres taux journaliers TCE et observez instantanément l'impact sur les sensibilités NAV, FCF yield, dette nette et dividendes sur plus de 40 sociétés cotées.",
-      value3Title: "03 · Alertes, Web & Mobile",
+        "Configurez des alertes personnalisées, explorez le tableau de sensibilité NAV et suivez les valorisations sur ordinateur ou sur notre application mobile.",
+      value3Title: "03 · Classements & Filtres Sectoriels",
       value3Desc:
-        "Configurez des alertes personnalisées et suivez les valorisations sur ordinateur ou sur notre application mobile pour ne manquer aucune publication.",
+        "Filtrez par secteur et triez toutes les sociétés par EV/EBITDA pour repérer les opportunités les moins chères en quelques secondes.",
     },
     footer: {
       rights: "Tous droits réservés.",
@@ -3453,15 +3453,15 @@ const TRANSLATIONS = {
       trustCancel: "Cancele quando quiser",
       statSimTitle: "TCE Interativo",
       sliderHint: "Arraste o controlo",
-      value1Title: "01 · Poupe Horas de Modelação",
+      value1Title: "01 · Simulador Interativo de Avaliação",
       value1Desc:
-        "Evite conciliar relatórios trimestrais, calendários de dívida e frotas manualmente. Tudo está estruturado em modelos Excel institucionais.",
-      value2Title: "02 · Teste Qualquer Cenário",
+        "Basta arrastar o controlo e ver instantaneamente como mudam Adj. EV/EBITDA, Adj. P/E, MCap/FCF e a capacidade de dividendo em mais de 40 cotadas.",
+      value2Title: "02 · Alertas e Sensibilidade NAV",
       value2Desc:
-        "Introduza as suas próprias tarifas diárias TCE e veja instantaneamente as sensibilidades de NAV, FCF yield, dívida líquida e dividendos em mais de 40 cotadas.",
-      value3Title: "03 · Alertas, Web & Móvel",
+        "Configure alertas personalizados, explore a tabela de sensibilidade de NAV e acompanhe as avaliações no computador ou na nossa app móvel.",
+      value3Title: "03 · Rankings e Filtros por Setor",
       value3Desc:
-        "Configure alertas personalizados e acompanhe avaliações no computador ou na nossa app móvel para não perder nenhum aviso ou movimento.",
+        "Filtre por setor e ordene todas as empresas por EV/EBITDA para identificar as oportunidades mais baratas em segundos.",
     },
     footer: {
       rights: "Todos os direitos reservados.",
@@ -3859,15 +3859,15 @@ const TRANSLATIONS = {
       trustCancel: "Cancella quando vuoi",
       statSimTitle: "TCE Interattivo",
       sliderHint: "Trascina il cursore",
-      value1Title: "01 · Risparmia Ore di Modellazione",
+      value1Title: "01 · Simulatore Interattivo di Valutazione",
       value1Desc:
-        "Basta riconciliare manualmente trimestrali, piani del debito e aggiornamenti flotta. Tutto è strutturato in modelli Excel istituzionali.",
-      value2Title: "02 · Testa Ogni Scenario",
+        "Trascina il cursore e osserva subito come cambiano Adj. EV/EBITDA, Adj. P/E, MCap/FCF e la capacità di dividendo su oltre 40 società quotate.",
+      value2Title: "02 · Avvisi & Sensibilità NAV",
       value2Desc:
-        "Inserisci le tue tariffe giornaliere TCE e osserva subito come cambiano sensibilità NAV, FCF yield, debito netto e dividendi su oltre 40 società quotate.",
-      value3Title: "03 · Avvisi, Web & Mobile",
+        "Imposta avvisi personalizzati, esplora la tabella di sensibilità NAV e monitora le valutazioni da desktop o dalla nostra app mobile.",
+      value3Title: "03 · Classifiche e Filtri per Settore",
       value3Desc:
-        "Imposta avvisi personalizzati e monitora le valutazioni da desktop o dalla nostra app mobile per non perdere nessuna comunicazione o movimento.",
+        "Filtra per settore e ordina tutte le società per EV/EBITDA per individuare le opportunità più convenienti in pochi secondi.",
     },
     footer: {
       rights: "Tutti i diritti riservati.",
