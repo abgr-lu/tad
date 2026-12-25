@@ -1,9 +1,9 @@
 // src/app/dashboard/ClientSidebar.jsx
 "use client";
-
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
 import LogoutButton from "@/app/components/LogoutButton";
+import InstallAppButton from "@/components/InstallAppButton";
 
 const Icons = {
   Home: () => (
@@ -41,7 +41,6 @@ export default function ClientSidebar({ permissions, user }) {
     if (!hasAccess) {
       e.preventDefault();
       alert(`Access Expired or Not Subscribed.\n\nPlease subscribe to the ${moduleName} to access this section.`);
-      // Si quieres que en vez de un 'alert' le redirija suavemente a la tienda:
       if (pathname !== "/dashboard") {
         router.push("/dashboard");
       }
@@ -68,16 +67,16 @@ export default function ClientSidebar({ permissions, user }) {
             {user.email}
           </div>
         </div>
-        
+
         <ul className="space-y-1.5">
           {navItems.map((item) => (
             <li key={item.href}>
-              <Link 
-                href={item.href} 
+              <Link
+                href={item.href}
                 onClick={(e) => handleRestrictedClick(e, item.hasAccess, item.moduleName)}
                 className={`flex items-center justify-between px-4 py-3 rounded-xl transition-all font-bold text-sm border border-transparent
                   ${pathname === item.href || pathname.startsWith(item.href + '/')
-                    ? "bg-blue-600 text-white" 
+                    ? "bg-blue-600 text-white"
                     : "text-slate-300 hover:bg-[#143A5E] hover:text-white"
                   }
                 `}
@@ -95,7 +94,8 @@ export default function ClientSidebar({ permissions, user }) {
         </ul>
       </div>
 
-      <div className="border-t border-[#143A5E] pt-6 mt-6">
+      <div className="border-t border-[#143A5E] pt-5 mt-6 flex flex-col gap-3">
+        <InstallAppButton variant="sidebar" />
         <LogoutButton />
       </div>
     </nav>
