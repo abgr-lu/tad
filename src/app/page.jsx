@@ -256,8 +256,8 @@ export default function LandingPage() {
                 </span>
               </div>
 
-              {/* MINI MÉTRICAS DE CREDIBILIDAD */}
-              <div className="mt-7 w-full flex flex-wrap items-center justify-center lg:justify-start gap-4 sm:gap-5 pt-5 border-t border-white/10">
+              {/* MINI MÉTRICAS DE CREDIBILIDAD (2 BLOQUES LIMPIOS) */}
+              <div className="mt-7 w-full flex flex-wrap items-center justify-center lg:justify-start gap-5 sm:gap-7 pt-5 border-t border-white/10">
                 <div className="text-center lg:text-left">
                   <div className="text-xl sm:text-2xl font-black text-white tracking-tight">
                     40<span className="text-amber-400">+</span>
@@ -273,15 +273,6 @@ export default function LandingPage() {
                   </div>
                   <div className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">
                     Tankers · Bulk · Gas · Offshore
-                  </div>
-                </div>
-                <div className="h-8 w-px bg-white/10 hidden sm:block" />
-                <div className="hidden sm:block text-center lg:text-left">
-                  <div className="text-xl sm:text-2xl font-black text-emerald-400 tracking-tight">
-                    {L.statSimTitle || "Interactive TCE"}
-                  </div>
-                  <div className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">
-                    {L.statSimSubtitle}
                   </div>
                 </div>
               </div>
@@ -322,9 +313,11 @@ export default function LandingPage() {
                     className="w-full h-2 rounded-lg appearance-none cursor-pointer bg-slate-800 accent-amber-400"
                   />
 
-                  <div className="mt-2 flex items-center justify-center gap-1.5 text-[10px] font-bold tracking-wide text-amber-300/95">
+                  <div className="mt-2 flex items-center justify-center gap-2 text-[10px] font-bold tracking-wide text-amber-300/95">
                     <span className="animate-pulse">&larr;</span>
-                    <span>{L.sliderHint || "Drag the rate slider to see multiples move"}</span>
+                    <span className="whitespace-nowrap">
+                      {L.sliderHint || "Drag the slider"}
+                    </span>
                     <span className="animate-pulse">&rarr;</span>
                   </div>
                 </div>
