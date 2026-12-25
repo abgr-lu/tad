@@ -73,7 +73,6 @@ export default function LandingPage() {
       ? "text-amber-400"
       : "text-emerald-400";
 
-  // Asegura que en la marquesina siempre salga 40+ en vez de 50+
   const safeUniverseValue = (L.tickerUniverseValue || "40+ Listed Shipping Companies").replace(
     /50/g,
     "40"
@@ -97,7 +96,7 @@ export default function LandingPage() {
     },
     {
       label: L.tickerSimLabel,
-      value: "CUSTOM TCE STRESS TESTING · NAV SENSITIVITIES · ALERTS",
+      value: L.tickerSimValue || "CUSTOM TCE STRESS TESTING · NAV SENSITIVITIES · ALERTS",
       badge: L.tickerSimBadge,
     },
   ];
@@ -245,15 +244,15 @@ export default function LandingPage() {
               <div className="mt-3.5 flex flex-wrap items-center justify-center lg:justify-start gap-x-4 gap-y-1.5 text-[11px] font-semibold text-slate-300">
                 <span className="inline-flex items-center gap-1.5">
                   <Icons.Check />
-                  24h Free Trial
+                  {L.trustTrial || "24h Free Trial"}
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <Icons.Check />
-                  No credit card required
+                  {L.trustNoCard || "No credit card required"}
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <Icons.Check />
-                  Cancel anytime
+                  {L.trustCancel || "Cancel anytime"}
                 </span>
               </div>
 
@@ -279,7 +278,7 @@ export default function LandingPage() {
                 <div className="h-8 w-px bg-white/10 hidden sm:block" />
                 <div className="hidden sm:block text-center lg:text-left">
                   <div className="text-xl sm:text-2xl font-black text-emerald-400 tracking-tight">
-                    Interactive TCE
+                    {L.statSimTitle || "Interactive TCE"}
                   </div>
                   <div className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">
                     {L.statSimSubtitle}
@@ -293,18 +292,13 @@ export default function LandingPage() {
               <div className="relative rounded-2xl bg-gradient-to-b from-[#0C2342]/90 to-[#061529]/95 border border-blue-400/30 p-4 sm:p-5 shadow-[0_20px_50px_rgba(0,0,0,0.65)] backdrop-blur-xl">
                 <div className="absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-amber-400/70 to-transparent" />
 
-                {/* Cabecera */}
-                <div className="flex items-center justify-between gap-2 pb-3.5 mb-4 border-b border-white/10">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="w-2.5 h-2.5 rounded-full bg-rose-500/80 shrink-0" />
-                    <span className="w-2.5 h-2.5 rounded-full bg-amber-400/80 shrink-0" />
-                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-400/80 shrink-0" />
-                    <span className="ml-1.5 text-[10px] sm:text-[11px] font-bold tracking-wider uppercase text-slate-300 truncate">
-                      {L.terminalTitle}
-                    </span>
-                  </div>
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 shrink-0 whitespace-nowrap">
-                    LIVE PREVIEW
+                {/* Cabecera (sin cartelito LIVE PREVIEW) */}
+                <div className="flex items-center gap-2 pb-3.5 mb-4 border-b border-white/10 min-w-0">
+                  <span className="w-2.5 h-2.5 rounded-full bg-rose-500/80 shrink-0" />
+                  <span className="w-2.5 h-2.5 rounded-full bg-amber-400/80 shrink-0" />
+                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-400/80 shrink-0" />
+                  <span className="ml-1.5 text-[10px] sm:text-[11px] font-bold tracking-wider uppercase text-slate-300 truncate">
+                    {L.terminalTitle}
                   </span>
                 </div>
 
@@ -324,13 +318,13 @@ export default function LandingPage() {
                     step={500}
                     value={tceRate}
                     onChange={(e) => setTceRate(Number(e.target.value))}
-                    aria-label="Simulate TCE Dayrate"
+                    aria-label={L.terminalSensitivity}
                     className="w-full h-2 rounded-lg appearance-none cursor-pointer bg-slate-800 accent-amber-400"
                   />
 
                   <div className="mt-2 flex items-center justify-center gap-1.5 text-[10px] font-bold tracking-wide text-amber-300/95">
                     <span className="animate-pulse">&larr;</span>
-                    <span>Drag the rate slider to see multiples move</span>
+                    <span>{L.sliderHint || "Drag the rate slider to see multiples move"}</span>
                     <span className="animate-pulse">&rarr;</span>
                   </div>
                 </div>
@@ -451,26 +445,29 @@ export default function LandingPage() {
           <div className="w-full mt-11 grid grid-cols-1 md:grid-cols-3 gap-4">
             <div className="rounded-xl bg-[#081A33]/75 border border-blue-400/15 p-5 backdrop-blur-md">
               <div className="text-xs font-black uppercase tracking-wider text-amber-400 mb-1.5">
-                01 · Save Hours of Modeling
+                {L.value1Title || "01 · Save Hours of Modeling"}
               </div>
               <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                Skip reconciling quarterly reports, debt schedules, and fleet updates by hand. Everything is structured in institutional-grade Excel models.
+                {L.value1Desc ||
+                  "Skip reconciling quarterly reports, debt schedules, and fleet updates by hand. Everything is structured in institutional-grade Excel models."}
               </p>
             </div>
             <div className="rounded-xl bg-[#081A33]/75 border border-blue-400/15 p-5 backdrop-blur-md">
               <div className="text-xs font-black uppercase tracking-wider text-blue-300 mb-1.5">
-                02 · Stress-Test Any Scenario
+                {L.value2Title || "02 · Stress-Test Any Scenario"}
               </div>
               <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                Plug in your own TCE dayrates and instantly see NAV sensitivities, FCF yield, net debt, and dividend capacity shift across 40+ listed companies.
+                {L.value2Desc ||
+                  "Plug in your own TCE dayrates and instantly see NAV sensitivities, FCF yield, net debt, and dividend capacity shift across 40+ listed companies."}
               </p>
             </div>
             <div className="rounded-xl bg-[#081A33]/75 border border-blue-400/15 p-5 backdrop-blur-md">
               <div className="text-xs font-black uppercase tracking-wider text-emerald-400 mb-1.5">
-                03 · Alerts, Web &amp; Mobile Ready
+                {L.value3Title || "03 · Alerts, Web & Mobile Ready"}
               </div>
               <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                Set custom alerts and monitor valuations from desktop or our mobile app so you never miss a filing or price move.
+                {L.value3Desc ||
+                  "Set custom alerts and monitor valuations from desktop or our mobile app so you never miss a filing or price move."}
               </p>
             </div>
           </div>

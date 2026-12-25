@@ -123,6 +123,21 @@ const TRANSLATIONS = {
       feat3Line1: "Secure & Reliable",
       feat3Line2: "Platform",
       feat4Line1: "Dedicated Support",
+      tickerSimValue: "CUSTOM TCE STRESS TESTING · NAV SENSITIVITIES · ALERTS",
+      trustTrial: "24h Free Trial",
+      trustNoCard: "No credit card required",
+      trustCancel: "Cancel anytime",
+      statSimTitle: "Interactive TCE",
+      sliderHint: "Drag the rate slider to see multiples move",
+      value1Title: "01 · Save Hours of Modeling",
+      value1Desc:
+        "Skip reconciling quarterly reports, debt schedules, and fleet updates by hand. Everything is structured in institutional-grade Excel models.",
+      value2Title: "02 · Stress-Test Any Scenario",
+      value2Desc:
+        "Plug in your own TCE dayrates and instantly see NAV sensitivities, FCF yield, net debt, and dividend capacity shift across 40+ listed companies.",
+      value3Title: "03 · Alerts, Web & Mobile Ready",
+      value3Desc:
+        "Set custom alerts and monitor valuations from desktop or our mobile app so you never miss a filing or price move.",
     },
     footer: {
       rights: "All rights reserved.",
@@ -515,6 +530,21 @@ const TRANSLATIONS = {
       feat3Line1: "Plataforma Segura",
       feat3Line2: "y Fiable",
       feat4Line1: "Soporte Dedicado",
+      tickerSimValue: "TEST DE ESTRÉS TCE · SENSIBILIDADES NAV · ALERTAS",
+      trustTrial: "Prueba Gratis 24h",
+      trustNoCard: "No requiere tarjeta",
+      trustCancel: "Cancela cuando quieras",
+      statSimTitle: "TCE Interactivo",
+      sliderHint: "Arrastra el deslizador de tarifas para ver cómo cambian los múltiplos",
+      value1Title: "01 · Ahorra Horas de Modelado",
+      value1Desc:
+        "Olvídate de conciliar informes trimestrales, calendarios de deuda y flotas a mano. Todo está estructurado en modelos Excel institucionales.",
+      value2Title: "02 · Estresa Cualquier Escenario",
+      value2Desc:
+        "Introduce tus propias tarifas TCE diarias y ve al instante cómo cambian las sensibilidades de NAV, FCF yield, deuda neta y dividendos en más de 40 cotizadas.",
+      value3Title: "03 · Alertas, Web y Móvil",
+      value3Desc:
+        "Configura alertas personalizadas y sigue las valoraciones desde el ordenador o nuestra app móvil para no perderte ningún hecho relevante ni movimiento.",
     },
     footer: {
       rights: "Todos los derechos reservados.",
@@ -907,6 +937,21 @@ const TRANSLATIONS = {
       feat3Line1: "Ασφαλής & Αξιόπιστη",
       feat3Line2: "Πλατφόρμα",
       feat4Line1: "Αποκλειστική Υποστήριξη",
+      tickerSimValue: "ΤΕΧΝΙΚΟΣ ΕΛΕΓΧΟΣ TCE · ΕΥΑΙΣΘΗΣΙΕΣ NAV · ΕΙΔΟΠΟΙΗΣΕΙΣ",
+      trustTrial: "Δωρεάν Δοκιμή 24ω",
+      trustNoCard: "Δεν απαιτείται κάρτα",
+      trustCancel: "Ακύρωση ανά πάσα στιγμή",
+      statSimTitle: "Διαδραστικό TCE",
+      sliderHint: "Σύρετε τον ρυθμιστή ναύλων για να δείτε τις μεταβολές των δεικτών",
+      value1Title: "01 · Εξοικονομήστε Ώρες Μοντελοποίησης",
+      value1Desc:
+        "Αποφύγετε τη χειροκίνητη συμφωνία τριμηνιαίων εκθέσεων, δανειακών υποχρεώσεων και στόλων. Όλα είναι δομημένα σε θεσμικά μοντέλα Excel.",
+      value2Title: "02 · Δοκιμάστε Κάθε Σενάριο",
+      value2Desc:
+        "Εισάγετε τους δικούς σας ημερήσιους ναύλους TCE και δείτε άμεσα τις ευαισθησίες NAV, το FCF yield, το καθαρό χρέος και τα μερίσματα σε 40+ εισηγμένες εταιρείες.",
+      value3Title: "03 · Ειδοποιήσεις, Web & Κινητό",
+      value3Desc:
+        "Ορίστε εξατομικευμένες ειδοποιήσεις και παρακολουθήστε τις αποτιμήσεις από υπολογιστή ή την εφαρμογή για κινητά.",
     },
     footer: {
       rights: "Με επιφύλαξη παντός δικαιώματος.",
@@ -1298,6 +1343,21 @@ const TRANSLATIONS = {
       feat3Line1: "Sikker & Pålitelig",
       feat3Line2: "Plattform",
       feat4Line1: "Dedikert Support",
+      tickerSimValue: "TILPASSET TCE-STRESSTEST · NAV-SENSITIVITET · VARSLER",
+      trustTrial: "24t Gratis Prøve",
+      trustNoCard: "Ingen kredittkort kreves",
+      trustCancel: "Avslutt når som helst",
+      statSimTitle: "Interaktiv TCE",
+      sliderHint: "Dra i rate-glidebryteren for å se multipler endre seg",
+      value1Title: "01 · Spar Timer med Modellering",
+      value1Desc:
+        "Slipp å avstemme kvartalsrapporter, gjeldsplaner og flåteoppdateringer manuelt. Alt er strukturert i institusjonelle Excel-modeller.",
+      value2Title: "02 · Stresstest Alle Scenarioer",
+      value2Desc:
+        "Legg inn egne TCE-dagrater og se umiddelbart hvordan NAV-sensitivitet, FCF yield, netto gjeld og utbyttekapasitet endrer seg på tvers av 40+ børsnoterte selskaper.",
+      value3Title: "03 · Varsler, Web & Mobilklar",
+      value3Desc:
+        "Sett opp egne varsler og følg verdsettelser fra desktop eller vår mobilapp slik at du aldri går glipp av en børsmelding eller kursbevegelse.",
     },
     footer: {
       rights: "Alle rettigheter forbeholdt.",
@@ -1689,6 +1749,21 @@ const TRANSLATIONS = {
       feat3Line1: "Säker & Pålitlig",
       feat3Line2: "Plattform",
       feat4Line1: "Dedikerad Support",
+      tickerSimValue: "ANPASSAT TCE-STRESSTEST · NAV-KÄNSLIGHET · VARNINGAR",
+      trustTrial: "24h Gratis Prov",
+      trustNoCard: "Inget kreditkort krävs",
+      trustCancel: "Avsluta när som helst",
+      statSimTitle: "Interaktiv TCE",
+      sliderHint: "Dra i rate-reglaget för att se multiplarna ändras",
+      value1Title: "01 · Spara Timmar av Modellering",
+      value1Desc:
+        "Slipp stämma av kvartalsrapporter, skuldscheman och flottuppdateringar för hand. Allt är strukturerat i institutionella Excel-modeller.",
+      value2Title: "02 · Stresstesta Alla Scenarier",
+      value2Desc:
+        "Ange dina egna TCE-dagsrater och se direkt hur NAV-känslighet, FCF yield, nettoskuld och utdelningskapacitet förändras i 40+ noterade bolag.",
+      value3Title: "03 · Varningar, Webb & Mobilredo",
+      value3Desc:
+        "Skapa anpassade varningar och följ värderingar från datorn eller vår mobilapp så att du aldrig missar en rapport eller kursrörelse.",
     },
     footer: {
       rights: "Alla rättigheter förbehållna.",
@@ -2080,6 +2155,21 @@ const TRANSLATIONS = {
       feat3Line1: "Sikker & Pålidelig",
       feat3Line2: "Platform",
       feat4Line1: "Dedikeret Support",
+      tickerSimValue: "TILPASSET TCE-STRESSTEST · NAV-FØLSOMHED · ADVARSLER",
+      trustTrial: "24t Gratis Prøve",
+      trustNoCard: "Intet kreditkort påkrævet",
+      trustCancel: "Opsig når som helst",
+      statSimTitle: "Interaktiv TCE",
+      sliderHint: "Træk i rate-skyderen for at se multiplerne ændre sig",
+      value1Title: "01 · Spar Timer på Modellering",
+      value1Desc:
+        "Slip for manuel afstemning af kvartalsrapporter, gældsplaner og flådeopdateringer. Alt er struktureret i institutionelle Excel-modeller.",
+      value2Title: "02 · Stresstest Ethvert Scenarie",
+      value2Desc:
+        "Indtast dine egne TCE-dagrater og se straks hvordan NAV-følsomhed, FCF yield, nettogæld og udbyttekapacitet ændrer sig i 40+ børsnoterede selskaber.",
+      value3Title: "03 · Advarsler, Web & Mobilklar",
+      value3Desc:
+        "Opsæt personlige advarsler og følg værdiansættelser fra desktop eller vores mobilapp, så du aldrig går glip af en meddelelse eller kursbevægelse.",
     },
     footer: {
       rights: "Alle rettigheder forbeholdes.",
@@ -2471,6 +2561,21 @@ const TRANSLATIONS = {
       feat3Line1: "Veilig & Betrouwbaar",
       feat3Line2: "Platform",
       feat4Line1: "Toegewijde Support",
+      tickerSimValue: "AANGEPASTE TCE-STRESSTEST · NAV-GEVOELIGHEID · ALERTS",
+      trustTrial: "24u Gratis Proef",
+      trustNoCard: "Geen creditcard vereist",
+      trustCancel: "Altijd opzegbaar",
+      statSimTitle: "Interactieve TCE",
+      sliderHint: "Sleep de tariefschuifregelaar om de multiples te zien veranderen",
+      value1Title: "01 · Bespaar Uren aan Modellering",
+      value1Desc:
+        "Geen handmatige reconciliatie meer van kwartaalrapporten, schuldschema's en vlootupdates. Alles is gestructureerd in institutionele Excel-modellen.",
+      value2Title: "02 · Stresstest Elk Scenario",
+      value2Desc:
+        "Vul uw eigen TCE-dagtarieven in en zie direct hoe NAV-gevoeligheden, FCF yield, nettoschuld en dividendcapaciteit verschuiven bij 40+ beursgenoteerde bedrijven.",
+      value3Title: "03 · Alerts, Web & Mobiel",
+      value3Desc:
+        "Stel aangepaste alerts in en volg waarderingen via desktop of onze mobiele app zodat u nooit een melding of koersbeweging mist.",
     },
     footer: {
       rights: "Alle rechten voorbehouden.",
@@ -2862,6 +2967,21 @@ const TRANSLATIONS = {
       feat3Line1: "Plateforme Sûre",
       feat3Line2: "& Fiable",
       feat4Line1: "Support Dédié",
+      tickerSimValue: "STRESS TEST TCE · SENSIBILITÉS NAV · ALERTES",
+      trustTrial: "Essai Gratuit 24h",
+      trustNoCard: "Aucune carte requise",
+      trustCancel: "Résiliation à tout moment",
+      statSimTitle: "TCE Interactif",
+      sliderHint: "Faites glisser le curseur des taux pour voir évoluer les multiples",
+      value1Title: "01 · Gagnez des Heures de Modélisation",
+      value1Desc:
+        "Fini la réconciliation manuelle des rapports trimestriels, échéanciers de dette et flottes. Tout est structuré dans des modèles Excel institutionnels.",
+      value2Title: "02 · Testez Tous les Scénarios",
+      value2Desc:
+        "Saisissez vos propres taux journaliers TCE et observez instantanément l'impact sur les sensibilités NAV, FCF yield, dette nette et dividendes sur plus de 40 sociétés cotées.",
+      value3Title: "03 · Alertes, Web & Mobile",
+      value3Desc:
+        "Configurez des alertes personnalisées et suivez les valorisations sur ordinateur ou sur notre application mobile pour ne manquer aucune publication.",
     },
     footer: {
       rights: "Tous droits réservés.",
@@ -3327,6 +3447,21 @@ const TRANSLATIONS = {
       feat3Line1: "Plataforma Segura",
       feat3Line2: "e Fiável",
       feat4Line1: "Suporte Dedicado",
+      tickerSimValue: "TESTE DE STRESS TCE · SENSIBILIDADES NAV · ALERTAS",
+      trustTrial: "Teste Grátis 24h",
+      trustNoCard: "Sem cartão de crédito",
+      trustCancel: "Cancele quando quiser",
+      statSimTitle: "TCE Interativo",
+      sliderHint: "Arraste o controlo de tarifas para ver os múltiplos mudar",
+      value1Title: "01 · Poupe Horas de Modelação",
+      value1Desc:
+        "Evite conciliar relatórios trimestrais, calendários de dívida e frotas manualmente. Tudo está estruturado em modelos Excel institucionais.",
+      value2Title: "02 · Teste Qualquer Cenário",
+      value2Desc:
+        "Introduza as suas próprias tarifas diárias TCE e veja instantaneamente as sensibilidades de NAV, FCF yield, dívida líquida e dividendos em mais de 40 cotadas.",
+      value3Title: "03 · Alertas, Web & Móvel",
+      value3Desc:
+        "Configure alertas personalizados e acompanhe avaliações no computador ou na nossa app móvel para não perder nenhum aviso ou movimento.",
     },
     footer: {
       rights: "Todos os direitos reservados.",
@@ -3718,6 +3853,21 @@ const TRANSLATIONS = {
       feat3Line1: "Piattaforma Sicura",
       feat3Line2: "e Affidabile",
       feat4Line1: "Supporto Dedicato",
+      tickerSimValue: "STRESS TEST TCE · SENSIBILITÀ NAV · AVVISI",
+      trustTrial: "Prova Gratuita 24h",
+      trustNoCard: "Nessuna carta richiesta",
+      trustCancel: "Cancella quando vuoi",
+      statSimTitle: "TCE Interattivo",
+      sliderHint: "Trascina il cursore delle tariffe per vedere cambiare i multipli",
+      value1Title: "01 · Risparmia Ore di Modellazione",
+      value1Desc:
+        "Basta riconciliare manualmente trimestrali, piani del debito e aggiornamenti flotta. Tutto è strutturato in modelli Excel istituzionali.",
+      value2Title: "02 · Testa Ogni Scenario",
+      value2Desc:
+        "Inserisci le tue tariffe giornaliere TCE e osserva subito come cambiano sensibilità NAV, FCF yield, debito netto e dividendi su oltre 40 società quotate.",
+      value3Title: "03 · Avvisi, Web & Mobile",
+      value3Desc:
+        "Imposta avvisi personalizzati e monitora le valutazioni da desktop o dalla nostra app mobile per non perdere nessuna comunicazione o movimento.",
     },
     footer: {
       rights: "Tutti i diritti riservati.",
