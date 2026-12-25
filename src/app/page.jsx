@@ -255,27 +255,6 @@ export default function LandingPage() {
                   {L.trustCancel || "Cancel anytime"}
                 </span>
               </div>
-
-              {/* MINI MÉTRICAS DE CREDIBILIDAD (2 BLOQUES LIMPIOS) */}
-              <div className="mt-7 w-full flex flex-wrap items-center justify-center lg:justify-start gap-5 sm:gap-7 pt-5 border-t border-white/10">
-                <div className="text-center lg:text-left">
-                  <div className="text-xl sm:text-2xl font-black text-white tracking-tight">
-                    40<span className="text-amber-400">+</span>
-                  </div>
-                  <div className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">
-                    {L.statStocks}
-                  </div>
-                </div>
-                <div className="h-8 w-px bg-white/10" />
-                <div className="text-center lg:text-left">
-                  <div className="text-xl sm:text-2xl font-black text-white tracking-tight">
-                    7<span className="text-blue-400"> {L.statSectorsTitle}</span>
-                  </div>
-                  <div className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">
-                    Tankers · Bulk · Gas · Offshore
-                  </div>
-                </div>
-              </div>
             </div>
 
             {/* COLUMNA DERECHA: SIMULADOR INTERACTIVO CON DESLIZADOR DE RATES */}
