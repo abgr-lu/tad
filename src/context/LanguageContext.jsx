@@ -128,7 +128,7 @@ const TRANSLATIONS = {
       trustNoCard: "No credit card required",
       trustCancel: "Cancel anytime",
       statSimTitle: "Interactive TCE",
-      sliderHint: "Drag the rate slider to see multiples move",
+      sliderHint: "Drag the slider",
       value1Title: "01 · Save Hours of Modeling",
       value1Desc:
         "Skip reconciling quarterly reports, debt schedules, and fleet updates by hand. Everything is structured in institutional-grade Excel models.",
@@ -535,7 +535,7 @@ const TRANSLATIONS = {
       trustNoCard: "No requiere tarjeta",
       trustCancel: "Cancela cuando quieras",
       statSimTitle: "TCE Interactivo",
-      sliderHint: "Arrastra el deslizador de tarifas para ver cómo cambian los múltiplos",
+      sliderHint: "Arrastra el deslizador",
       value1Title: "01 · Ahorra Horas de Modelado",
       value1Desc:
         "Olvídate de conciliar informes trimestrales, calendarios de deuda y flotas a mano. Todo está estructurado en modelos Excel institucionales.",
@@ -942,7 +942,7 @@ const TRANSLATIONS = {
       trustNoCard: "Δεν απαιτείται κάρτα",
       trustCancel: "Ακύρωση ανά πάσα στιγμή",
       statSimTitle: "Διαδραστικό TCE",
-      sliderHint: "Σύρετε τον ρυθμιστή ναύλων για να δείτε τις μεταβολές των δεικτών",
+      sliderHint: "Σύρετε τον ρυθμιστή",
       value1Title: "01 · Εξοικονομήστε Ώρες Μοντελοποίησης",
       value1Desc:
         "Αποφύγετε τη χειροκίνητη συμφωνία τριμηνιαίων εκθέσεων, δανειακών υποχρεώσεων και στόλων. Όλα είναι δομημένα σε θεσμικά μοντέλα Excel.",
@@ -1348,7 +1348,7 @@ const TRANSLATIONS = {
       trustNoCard: "Ingen kredittkort kreves",
       trustCancel: "Avslutt når som helst",
       statSimTitle: "Interaktiv TCE",
-      sliderHint: "Dra i rate-glidebryteren for å se multipler endre seg",
+      sliderHint: "Dra i glidebryteren",
       value1Title: "01 · Spar Timer med Modellering",
       value1Desc:
         "Slipp å avstemme kvartalsrapporter, gjeldsplaner og flåteoppdateringer manuelt. Alt er strukturert i institusjonelle Excel-modeller.",
@@ -1754,7 +1754,7 @@ const TRANSLATIONS = {
       trustNoCard: "Inget kreditkort krävs",
       trustCancel: "Avsluta när som helst",
       statSimTitle: "Interaktiv TCE",
-      sliderHint: "Dra i rate-reglaget för att se multiplarna ändras",
+      sliderHint: "Dra i reglaget",
       value1Title: "01 · Spara Timmar av Modellering",
       value1Desc:
         "Slipp stämma av kvartalsrapporter, skuldscheman och flottuppdateringar för hand. Allt är strukturerat i institutionella Excel-modeller.",
@@ -2160,7 +2160,7 @@ const TRANSLATIONS = {
       trustNoCard: "Intet kreditkort påkrævet",
       trustCancel: "Opsig når som helst",
       statSimTitle: "Interaktiv TCE",
-      sliderHint: "Træk i rate-skyderen for at se multiplerne ændre sig",
+      sliderHint: "Træk i skyderen",
       value1Title: "01 · Spar Timer på Modellering",
       value1Desc:
         "Slip for manuel afstemning af kvartalsrapporter, gældsplaner og flådeopdateringer. Alt er struktureret i institutionelle Excel-modeller.",
@@ -2566,7 +2566,7 @@ const TRANSLATIONS = {
       trustNoCard: "Geen creditcard vereist",
       trustCancel: "Altijd opzegbaar",
       statSimTitle: "Interactieve TCE",
-      sliderHint: "Sleep de tariefschuifregelaar om de multiples te zien veranderen",
+      sliderHint: "Sleep de schuifregelaar",
       value1Title: "01 · Bespaar Uren aan Modellering",
       value1Desc:
         "Geen handmatige reconciliatie meer van kwartaalrapporten, schuldschema's en vlootupdates. Alles is gestructureerd in institutionele Excel-modellen.",
@@ -2972,7 +2972,7 @@ const TRANSLATIONS = {
       trustNoCard: "Aucune carte requise",
       trustCancel: "Résiliation à tout moment",
       statSimTitle: "TCE Interactif",
-      sliderHint: "Faites glisser le curseur des taux pour voir évoluer les multiples",
+      sliderHint: "Glissez le curseur",
       value1Title: "01 · Gagnez des Heures de Modélisation",
       value1Desc:
         "Fini la réconciliation manuelle des rapports trimestriels, échéanciers de dette et flottes. Tout est structuré dans des modèles Excel institutionnels.",
@@ -3452,7 +3452,7 @@ const TRANSLATIONS = {
       trustNoCard: "Sem cartão de crédito",
       trustCancel: "Cancele quando quiser",
       statSimTitle: "TCE Interativo",
-      sliderHint: "Arraste o controlo de tarifas para ver os múltiplos mudar",
+      sliderHint: "Arraste o controlo",
       value1Title: "01 · Poupe Horas de Modelação",
       value1Desc:
         "Evite conciliar relatórios trimestrais, calendários de dívida e frotas manualmente. Tudo está estruturado em modelos Excel institucionais.",
@@ -3858,7 +3858,7 @@ const TRANSLATIONS = {
       trustNoCard: "Nessuna carta richiesta",
       trustCancel: "Cancella quando vuoi",
       statSimTitle: "TCE Interattivo",
-      sliderHint: "Trascina il cursore delle tariffe per vedere cambiare i multipli",
+      sliderHint: "Trascina il cursore",
       value1Title: "01 · Risparmia Ore di Modellazione",
       value1Desc:
         "Basta riconciliare manualmente trimestrali, piani del debito e aggiornamenti flotta. Tutto è strutturato in modelli Excel istituzionali.",
