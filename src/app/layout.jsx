@@ -5,9 +5,14 @@ import { GoogleAnalytics } from "@next/third-parties/google";
 import { LanguageProvider } from "@/context/LanguageContext";
 import PwaRegister from "@/components/PwaRegister";
 
-// Añade o fusiona con tu export const metadata existente:
+const inter = Inter({
+  subsets: ["latin", "greek"],
+  weight: ["400", "700", "900"],
+});
+
 export const metadata = {
-  // ...tus campos actuales (title, description, etc.)
+  title: "Ourios Analytics",
+  description: "Analytics for shipping investors",
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,
@@ -22,16 +27,6 @@ export const metadata = {
 
 export const viewport = {
   themeColor: "#07162C",
-};
-
-const inter = Inter({
-  subsets: ["latin", "greek"],
-  weight: ["400", "700", "900"],
-});
-
-export const metadata = {
-  title: "Ourios Analytics",
-  description: "Analytics for shipping investors",
 };
 
 export default function RootLayout({ children }) {
