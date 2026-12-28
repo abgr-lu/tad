@@ -48,9 +48,9 @@ function buildRsiEmailHtml(companies, dateStr) {
         ? "#9f1239"
         : "#334155";
       const badgeLabel = isOversold
-        ? "SOBREVENTA"
+        ? "OVERSOLD"
         : isOverbought
-        ? "SOBRECOMPRA"
+        ? "OVERBOUGHT"
         : "NEUTRAL";
 
       const tickerUpper = String(c.ticker).trim().toUpperCase();
@@ -84,39 +84,39 @@ function buildRsiEmailHtml(companies, dateStr) {
 
   return `
   <!DOCTYPE html>
-  <html lang="es">
+  <html lang="en">
     <head>
       <meta charset="UTF-8" />
       <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-      <title>Ourios Analytics · Resumen Diario RSI (14D)</title>
+      <title>Ourios Analytics · Daily RSI (14D) Summary</title>
     </head>
     <body style="margin:0; padding:0; background-color:#f8fafc; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
       <table width="100%" cellpadding="0" cellspacing="0" style="background-color:#f8fafc; padding:24px 12px;">
         <tr>
           <td align="center">
             <table width="100%" cellpadding="0" cellspacing="0" style="max-width:680px; background-color:#ffffff; border-radius:16px; overflow:hidden; border:1px solid #e2e8f0; box-shadow:0 4px 20px rgba(15,23,42,0.06);">
-              <!-- CABECERA -->
+              <!-- HEADER -->
               <tr>
                 <td style="background:linear-gradient(135deg,#07162C 0%,#0B2142 100%); padding:24px 28px; color:#ffffff;">
                   <div style="font-size:11px; font-weight:800; letter-spacing:0.18em; text-transform:uppercase; color:#93c5fd; margin-bottom:6px;">
                     Ourios Analytics · Technical Digest
                   </div>
                   <h1 style="margin:0; font-size:22px; font-weight:900; color:#ffffff;">
-                    Resumen Diario RSI (14D)
+                    Daily RSI (14D) Summary
                   </h1>
                   <div style="margin-top:6px; font-size:12px; color:#cbd5e1;">
-                    Cierre de mercado · ${dateStr} · ${companies.length} navieras analizadas
+                    Market close · ${dateStr} · ${companies.length} shipping companies tracked
                   </div>
                 </td>
               </tr>
 
-              <!-- TARJETAS DE RESUMEN -->
+              <!-- SUMMARY CARDS -->
               <tr>
                 <td style="padding:20px 28px 12px 28px;">
                   <table width="100%" cellpadding="0" cellspacing="0">
                     <tr>
                       <td width="32%" style="background-color:#ecfdf5; border:1px solid #a7f3d0; border-radius:10px; padding:12px; text-align:center;">
-                        <div style="font-size:10px; font-weight:800; color:#047857; text-transform:uppercase; letter-spacing:0.06em;">Sobreventa (&lt; 30)</div>
+                        <div style="font-size:10px; font-weight:800; color:#047857; text-transform:uppercase; letter-spacing:0.06em;">Oversold (&lt; 30)</div>
                         <div style="font-size:22px; font-weight:900; color:#065f46; font-family:monospace; margin-top:2px;">${oversold.length}</div>
                       </td>
                       <td width="2%"></td>
@@ -126,7 +126,7 @@ function buildRsiEmailHtml(companies, dateStr) {
                       </td>
                       <td width="2%"></td>
                       <td width="32%" style="background-color:#fff1f2; border:1px solid #fecdd3; border-radius:10px; padding:12px; text-align:center;">
-                        <div style="font-size:10px; font-weight:800; color:#be123c; text-transform:uppercase; letter-spacing:0.06em;">Sobrecompra (&gt; 70)</div>
+                        <div style="font-size:10px; font-weight:800; color:#be123c; text-transform:uppercase; letter-spacing:0.06em;">Overbought (&gt; 70)</div>
                         <div style="font-size:22px; font-weight:900; color:#9f1239; font-family:monospace; margin-top:2px;">${overbought.length}</div>
                       </td>
                     </tr>
@@ -134,17 +134,17 @@ function buildRsiEmailHtml(companies, dateStr) {
                 </td>
               </tr>
 
-              <!-- TABLA -->
+              <!-- TABLE -->
               <tr>
                 <td style="padding:12px 28px 24px 28px;">
                   <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse; border:1px solid #e2e8f0; border-radius:10px; overflow:hidden;">
                     <thead>
                       <tr style="background-color:#0f172a; color:#ffffff; font-size:11px; text-transform:uppercase; letter-spacing:0.06em;">
                         <th style="padding:10px 12px; text-align:left;">Ticker</th>
-                        <th style="padding:10px 12px; text-align:left;">Compañía</th>
-                        <th style="padding:10px 12px; text-align:right;">Precio</th>
+                        <th style="padding:10px 12px; text-align:left;">Company</th>
+                        <th style="padding:10px 12px; text-align:right;">Price</th>
                         <th style="padding:10px 12px; text-align:right;">RSI (14)</th>
-                        <th style="padding:10px 12px; text-align:center;">Estado</th>
+                        <th style="padding:10px 12px; text-align:center;">Status</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -154,12 +154,12 @@ function buildRsiEmailHtml(companies, dateStr) {
                 </td>
               </tr>
 
-              <!-- PIE -->
+              <!-- FOOTER -->
               <tr>
                 <td style="background-color:#f8fafc; border-top:1px solid #e2e8f0; padding:16px 28px; text-align:center; font-size:11px; color:#64748b; line-height:1.5;">
-                  Recibes este resumen porque tienes activadas las <strong>Alertas RSI</strong> en tu panel de Ourios Analytics.<br />
-                  Puedes desactivarlas en cualquier momento desde el
-                  <a href="${SITE_URL}/dashboard/shipping" style="color:#0284c7; font-weight:700; text-decoration:none;">Directorio de Navieras</a>.
+                  You are receiving this summary because you have <strong>RSI Alerts</strong> enabled in your Ourios Analytics dashboard.<br />
+                  You can turn them off anytime from the
+                  <a href="${SITE_URL}/dashboard/shipping" style="color:#0284c7; font-weight:700; text-decoration:none;">Shipping Directory</a>.
                 </td>
               </tr>
             </table>
@@ -247,7 +247,7 @@ export async function GET(request) {
     const oversoldCount = companies.filter((c) => c.rsi_14 < 30).length;
     const overboughtCount = companies.filter((c) => c.rsi_14 > 70).length;
 
-    const subject = `Ourios Analytics · RSI Diario (${dateStr}) · ${oversoldCount} en sobreventa / ${overboughtCount} en sobrecompra`;
+    const subject = `Ourios Analytics · Daily RSI (${dateStr}) · ${oversoldCount} Oversold / ${overboughtCount} Overbought`;
     const html = buildRsiEmailHtml(companies, dateStr);
 
     // 3. Enviar vía Resend (uno a uno para mantener la privacidad de cada email)
