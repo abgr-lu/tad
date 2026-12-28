@@ -65,6 +65,7 @@ export async function GET(request) {
     const authHeader = request.headers.get("authorization");
     const { searchParams } = new URL(request.url);
     const querySecret = searchParams.get("secret");
+    const market = (searchParams.get("market") || "all").trim().toLowerCase(); // "us" | "eu" | "all"
     const skipFx = searchParams.get("skipFx") === "1";
     const cronSecret = process.env.CRON_SECRET;
 
@@ -76,6 +77,16 @@ export async function GET(request) {
       return NextResponse.json({ error: "No autorizado" }, { status: 401 });
     }
 
+    if (!["us", "eu", "all"].includes(market)) {
+      return NextResponse.json(
+        { error: "Parámetro 'market' inválido. Usa: us, eu o all." },
+        { status: 400 }
+      );
+    }
+
+    const runUs = market === "us" || market === "all";
+    const runEu = market === "eu" || market === "all";
+
     const apiKey = process.env.MARKETSTACK_API_KEY;
     if (!apiKey) {
       return NextResponse.json(
@@ -85,7 +96,7 @@ export async function GET(request) {
     }
 
     // =========================================================================
-    // BLOQUE A: ACTUALIZACIÓN DIARIA DE TIPOS DE CAMBIO (fx_rates)
+    // BLOQUE A: TIPOS DE CAMBIO (fx_rates) — se omite si skipFx=1
     // =========================================================================
     const fxUpdated = [];
     if (!skipFx) {
@@ -145,10 +156,12 @@ export async function GET(request) {
       const currency = String(r.currency || "USD").trim().toUpperCase();
 
       const isEuV2 = EUROPEAN_EOD_V2_TICKERS.has(msSymbol);
-      // Ignoramos otros tickers con punto que no estén en la lista europea confirmada
       if (!isEuV2 && dbTicker.includes(".")) {
         continue;
       }
+
+      if (isEuV2 && !runEu) continue;
+      if (!isEuV2 && !runUs) continue;
 
       if (!symbolTargets.has(msSymbol)) {
         symbolTargets.set(msSymbol, []);
@@ -169,9 +182,9 @@ export async function GET(request) {
     const batchErrors = [];
 
     // =========================================================================
-    // BLOQUE C1: US TICKERS -> /v1/intraday/latest (1.7s para los 39)
+    // BLOQUE C1: US TICKERS -> /v1/intraday/latest (con fallback a /v1/eod/latest)
     // =========================================================================
-    if (usSymbols.length > 0) {
+    if (runUs && usSymbols.length > 0) {
       const usParam = encodeURIComponent(usSymbols.join(","));
       const intradayUrl = `https://api.marketstack.com/v1/intraday/latest?access_key=${apiKey}&symbols=${usParam}&limit=100`;
       try {
@@ -210,7 +223,6 @@ export async function GET(request) {
         });
       }
 
-      // Fallback automático a /v1/eod/latest solo para US tickers que falten
       const missingUs = usSymbols.filter((s) => !latestBySymbol.has(s));
       if (missingUs.length > 0) {
         const missingParam = encodeURIComponent(missingUs.join(","));
@@ -247,9 +259,9 @@ export async function GET(request) {
     }
 
     // =========================================================================
-    // BLOQUE C2: EUROPEAS -> /v2/eod/latest (7 tickers confirmados)
+    // BLOQUE C2: EUROPEAS -> /v2/eod/latest
     // =========================================================================
-    if (euSymbols.length > 0) {
+    if (runEu && euSymbols.length > 0) {
       const euParam = encodeURIComponent(euSymbols.join(","));
       const euUrl = `https://api.marketstack.com/v2/eod/latest?access_key=${apiKey}&symbols=${euParam}`;
       try {
@@ -339,7 +351,8 @@ export async function GET(request) {
 
     return NextResponse.json({
       ok: true,
-      mode: "intraday_v1_plus_eu_eod_v2",
+      market,
+      skipFx,
       durationMs: Date.now() - startedAt,
       timestamp: new Date().toISOString(),
       trace,
