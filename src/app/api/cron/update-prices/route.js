@@ -1,6 +1,7 @@
 // src/app/api/cron/update-prices/route.js
 import { NextResponse } from "next/server";
 import { query } from "@/lib/db";
+import { calculateWilderRSI } from "@/lib/rsi";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -36,6 +37,13 @@ function extractValidPrice(item) {
     }
   }
   return null;
+}
+
+function extractTradeDate(dateStr) {
+  if (dateStr && typeof dateStr === "string" && /^\d{4}-\d{2}-\d{2}/.test(dateStr)) {
+    return dateStr.slice(0, 10);
+  }
+  return new Date().toISOString().slice(0, 10);
 }
 
 async function fetchWithTimeout(url, timeoutMs = 10000) {
@@ -302,7 +310,7 @@ export async function GET(request) {
     }
 
     // =========================================================================
-    // BLOQUE D: GUARDADO EN BATCH EN POSTGRESQL
+    // BLOQUE D: GUARDADO EN BATCH EN shipping_company_financials + daily_prices
     // =========================================================================
     const allSymbols = [...usSymbols, ...euSymbols];
     const updatedShipping = [];
@@ -324,13 +332,22 @@ export async function GET(request) {
           price: entry.price,
           source: entry.source,
           date: entry.date,
+          tradeDate: extractTradeDate(entry.date),
         };
         shippingBulk.push(record);
         updatedShipping.push(record);
       }
     }
 
+    let rsiUpdatedCount = 0;
+
     if (shippingBulk.length > 0) {
+      const tickersArr = shippingBulk.map((r) => r.ticker);
+      const pricesArr = shippingBulk.map((r) => r.price);
+      const tradeDatesArr = shippingBulk.map((r) => r.tradeDate);
+      const sourcesArr = shippingBulk.map((r) => r.source);
+
+      // 1. Actualizar precio actual en la tabla principal
       await query(
         `UPDATE shipping_company_financials AS t
          SET share_price = v.price,
@@ -340,14 +357,77 @@ export async function GET(request) {
                   UNNEST($2::numeric[]) AS price
          ) AS v
          WHERE UPPER(t.ticker) = v.ticker`,
-        [
-          shippingBulk.map((r) => r.ticker),
-          shippingBulk.map((r) => r.price),
-        ]
+        [tickersArr, pricesArr]
       );
-    }
+      mark("db_updated");
 
-    mark("db_updated");
+      // 2. Guardar / actualizar el cierre del día en daily_prices
+      await query(
+        `INSERT INTO daily_prices (ticker, trade_date, close_price, source)
+         SELECT UNNEST($1::text[]), UNNEST($2::date[]), UNNEST($3::numeric[]), UNNEST($4::text[])
+         ON CONFLICT (ticker, trade_date) DO UPDATE SET
+           close_price = EXCLUDED.close_price,
+           source = EXCLUDED.source`,
+        [tickersArr, tradeDatesArr, pricesArr, sourcesArr]
+      );
+      mark("daily_prices_saved");
+
+      // 3. Recalcular RSI-14 en batch usando los últimos ~120 registros de cada ticker
+      try {
+        const histRes = await query(
+          `SELECT ticker, close_price
+           FROM (
+             SELECT
+               ticker,
+               trade_date,
+               close_price,
+               ROW_NUMBER() OVER (PARTITION BY UPPER(ticker) ORDER BY trade_date DESC) AS rn
+             FROM daily_prices
+             WHERE UPPER(ticker) = ANY($1::text[])
+           ) sub
+           WHERE rn <= 120
+           ORDER BY UPPER(ticker) ASC, trade_date ASC`,
+          [tickersArr]
+        );
+
+        const seriesByTicker = new Map();
+        for (const row of histRes.rows || []) {
+          const t = String(row.ticker).toUpperCase();
+          if (!seriesByTicker.has(t)) seriesByTicker.set(t, []);
+          seriesByTicker.get(t).push(Number(row.close_price));
+        }
+
+        const rsiTickers = [];
+        const rsiValues = [];
+
+        for (const [ticker, closes] of seriesByTicker.entries()) {
+          const rsi = calculateWilderRSI(closes, 14);
+          if (rsi !== null) {
+            rsiTickers.push(ticker);
+            rsiValues.push(rsi);
+          }
+        }
+
+        if (rsiTickers.length > 0) {
+          await query(
+            `UPDATE shipping_company_financials AS t
+             SET rsi_14 = v.rsi,
+                 rsi_updated_at = NOW()
+             FROM (
+               SELECT UNNEST($1::text[]) AS ticker,
+                      UNNEST($2::numeric[]) AS rsi
+             ) AS v
+             WHERE UPPER(t.ticker) = v.ticker`,
+            [rsiTickers, rsiValues]
+          );
+          rsiUpdatedCount = rsiTickers.length;
+        }
+        mark("rsi_updated");
+      } catch (rsiErr) {
+        mark(`rsi_error:${rsiErr.message}`);
+        console.warn("Aviso recalculando RSI-14:", rsiErr.message);
+      }
+    }
 
     return NextResponse.json({
       ok: true,
@@ -359,6 +439,7 @@ export async function GET(request) {
       fxUpdatedCount: fxUpdated.length,
       fxUpdated,
       shippingUpdatedCount: updatedShipping.length,
+      rsiUpdatedCount,
       updatedShipping,
       missingFromMarketstack,
       excludedManual: Array.from(EXCLUDED_FROM_MARKETSTACK),
