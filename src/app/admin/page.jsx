@@ -1,7 +1,7 @@
 // src/app/admin/page.jsx
 import Link from 'next/link';
 import PriceSyncStatus from '../components/admin/PriceSyncStatus';
-import AdminBroadcastEmail from "@/components/AdminBroadcastEmail"
+import AdminBroadcastEmail from "@/components/AdminBroadcastEmail";
 
 export default function AdminPage() {
   // 1. MÓDULOS DE GESTIÓN Y CARGA DE DATOS (BACKOFFICE)
@@ -15,9 +15,6 @@ export default function AdminPage() {
     },
     { href: "/admin/companies", label: "Gestionar Companies", desc: "Directorio de compañías marítimas e informes" },
     { href: "/admin/vvalues", label: "Gestionar V-Values", desc: "Matrices algorítmicas de valoración de activos" },
-    { href: "/admin/vsales", label: "Gestionar V-Sales", desc: "Registros de ventas y fletes de buques" },
-    { href: "/admin/ob", label: "Gestionar Order Book", desc: "Cartera de pedidos y construcción naval" },
-    { href: "/admin/shorts", label: "Gestionar Shorts", desc: "Posiciones cortas y métricas de mercado" },
     {
       href: "/admin/shipping-models",
       label: "Gestionar Shipping (En Pantalla)",
@@ -147,6 +144,14 @@ export default function AdminPage() {
           Estado de Cotizaciones Automáticas
         </h2>
         <PriceSyncStatus />
+      </section>
+
+      {/* BLOQUE 4: COMUNICADO POR EMAIL A TODOS LOS USUARIOS */}
+      <section className="space-y-4 pt-4 border-t border-slate-800/80">
+        <h2 className="text-xs font-black uppercase tracking-[0.2em] text-blue-400">
+          Comunicados y Emails Globales
+        </h2>
+        <AdminBroadcastEmail />
       </section>
     </div>
   );
