@@ -1,6 +1,7 @@
 // src/app/admin/page.jsx
 import Link from 'next/link';
 import PriceSyncStatus from '../components/admin/PriceSyncStatus';
+import AdminBroadcastEmail from "@/components/AdminBroadcastEmail"
 
 export default function AdminPage() {
   // 1. MÓDULOS DE GESTIÓN Y CARGA DE DATOS (BACKOFFICE)
