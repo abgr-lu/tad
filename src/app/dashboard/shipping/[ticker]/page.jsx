@@ -153,7 +153,6 @@ export default function ShippingCompanyDetailPage() {
   const [savingAlert, setSavingAlert] = useState(false);
   const [alertFeedback, setAlertFeedback] = useState("");
   const alertMenuRef = useRef(null);
-
   const isNewsWeb = filingSource === "NEWSWEB";
 
   useEffect(() => {
@@ -385,6 +384,7 @@ export default function ShippingCompanyDetailPage() {
     const quarterlyDa = Number(company.daQ) || 0;
     const workingCap = Number(company.workingCapital) || 0;
     const scrubbersVal = Number(company.scrubbersValue) || 0;
+
     const q1Key = quarters[0];
     const rawFleetQ1 =
       q1Key &&
@@ -733,7 +733,6 @@ export default function ShippingCompanyDetailPage() {
               </div>
             )}
           </div>
-
           {/* BOTONES DE ACCIÓN EN CABECERA: ALERTA EMAIL (SEC / OSLO BØRS) + VOLVER */}
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             {hasSecCoverage && (
@@ -1950,7 +1949,6 @@ export default function ShippingCompanyDetailPage() {
               </button>
             </div>
           </div>
-
           {loadingFilings ? (
             <div className="py-8 text-center text-xs text-slate-400">
               {isEs ? "Cargando informes oficiales..." : "Loading official filings..."}
@@ -2022,6 +2020,136 @@ export default function ShippingCompanyDetailPage() {
           )}
         </div>
       )}
+
+      {/* =====================================================================
+          SECCIÓN DE DATOS TÉCNICOS (RSI 14 DIARIO)
+         ===================================================================== */}
+      {(() => {
+        const rawRsi =
+          company.rsi14 !== undefined ? company.rsi14 : company.rsi_14;
+        const hasRsi =
+          rawRsi !== null &&
+          rawRsi !== undefined &&
+          !Number.isNaN(Number(rawRsi));
+        const rsiVal = hasRsi ? Number(rawRsi) : null;
+        const clampedPct =
+          rsiVal !== null ? Math.max(0, Math.min(100, rsiVal)) : 0;
+
+        const isOversold = rsiVal !== null && rsiVal < 30;
+        const isOverbought = rsiVal !== null && rsiVal > 70;
+
+        const badgeClass = isOversold
+          ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/35"
+          : isOverbought
+          ? "bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/35"
+          : "bg-slate-100 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-white/15";
+
+        const statusLabel = isOversold
+          ? isEs
+            ? "Sobreventa (< 30)"
+            : "Oversold (< 30)"
+          : isOverbought
+          ? isEs
+            ? "Sobrecompra (> 70)"
+            : "Overbought (> 70)"
+          : isEs
+          ? "Neutral (30 – 70)"
+          : "Neutral (30 – 70)";
+
+        const rawRsiDate = company.rsiUpdatedAt || company.rsi_updated_at;
+        const rsiDateStr = rawRsiDate ? String(rawRsiDate).slice(0, 10) : null;
+
+        return (
+          <div className="relative overflow-hidden bg-white dark:bg-gradient-to-b dark:from-[#0D1D35] dark:to-[#081324] border border-slate-200 dark:border-blue-400/25 rounded-2xl p-4 sm:p-6 shadow-[0_14px_35px_rgba(2,12,27,0.4)] space-y-4">
+            <div className="absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-emerald-400/50 to-transparent pointer-events-none" />
+
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-200 dark:border-white/10 pb-3.5">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
+                  <h2 className="text-xs sm:text-sm font-black uppercase tracking-wider text-slate-900 dark:text-white">
+                    {isEs ? "Datos Técnicos" : "Technical Data"}
+                  </h2>
+                </div>
+                <p className="text-xs text-slate-500 dark:text-slate-300 mt-1">
+                  {isEs
+                    ? "Indicadores de momentum calculados sobre el cierre diario (EOD) con método de Wilder."
+                    : "Momentum indicators calculated from daily closing prices (EOD) using Wilder's method."}
+                </p>
+              </div>
+              {rsiDateStr && (
+                <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400 shrink-0">
+                  {isEs ? "Actualizado:" : "Updated:"}{" "}
+                  <strong className="text-slate-700 dark:text-slate-300">
+                    {rsiDateStr}
+                  </strong>
+                </span>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              <div className="bg-slate-50 dark:bg-[#050F1E]/90 border border-slate-200 dark:border-blue-400/20 rounded-2xl p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-black uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                    RSI (14D)
+                  </span>
+                  {hasRsi && (
+                    <span
+                      className={`text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full border ${badgeClass}`}
+                    >
+                      {statusLabel}
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex items-baseline gap-2">
+                  <span
+                    className={`text-2xl sm:text-3xl font-black font-mono tabular-nums ${
+                      isOversold
+                        ? "text-emerald-600 dark:text-emerald-400"
+                        : isOverbought
+                        ? "text-rose-600 dark:text-rose-400"
+                        : "text-slate-900 dark:text-white"
+                    }`}
+                  >
+                    {hasRsi ? rsiVal.toFixed(1) : "—"}
+                  </span>
+                  {!hasRsi && (
+                    <span className="text-xs text-slate-400">
+                      {isEs ? "Sin datos aún" : "No data yet"}
+                    </span>
+                  )}
+                </div>
+
+                {/* Barra visual 0 - 30 - 70 - 100 */}
+                <div className="space-y-1.5 pt-1">
+                  <div className="relative h-2.5 w-full rounded-full overflow-hidden flex bg-slate-200 dark:bg-slate-800">
+                    <div className="w-[30%] bg-emerald-500/35" />
+                    <div className="w-[40%] bg-slate-400/25 dark:bg-slate-600/35" />
+                    <div className="w-[30%] bg-rose-500/35" />
+                    {hasRsi && (
+                      <div
+                        className="absolute top-0 bottom-0 w-1 bg-slate-900 dark:bg-white rounded-full shadow"
+                        style={{ left: `calc(${clampedPct}% - 2px)` }}
+                      />
+                    )}
+                  </div>
+                  <div className="flex justify-between text-[10px] font-mono text-slate-400">
+                    <span>0</span>
+                    <span className="text-emerald-600 dark:text-emerald-400 font-bold">
+                      30
+                    </span>
+                    <span className="text-rose-600 dark:text-rose-400 font-bold">
+                      70
+                    </span>
+                    <span>100</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

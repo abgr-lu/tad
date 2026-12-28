@@ -59,7 +59,11 @@ export async function GET(request, { params }) {
           `SELECT usd_to_currency, updated_at FROM fx_rates WHERE UPPER(currency_code) = $1 LIMIT 1`,
           [lookupCurrency]
         );
-        if (fxRes.rows && fxRes.rows.length > 0 && Number(fxRes.rows[0].usd_to_currency) > 0) {
+        if (
+          fxRes.rows &&
+          fxRes.rows.length > 0 &&
+          Number(fxRes.rows[0].usd_to_currency) > 0
+        ) {
           fxRate = Number(fxRes.rows[0].usd_to_currency);
           fxUpdatedAt = fxRes.rows[0].updated_at;
         } else {
@@ -77,8 +81,8 @@ export async function GET(request, { params }) {
        ORDER BY quarter_order ASC, id ASC`,
       [ticker]
     );
-
     const fleetRows = fleetRes.rows || [];
+
     const quartersList = [];
     const seenQuarters = new Set();
     fleetRows.forEach((f) => {
@@ -113,6 +117,7 @@ export async function GET(request, { params }) {
           defaultTceByQuarter: {},
         });
       }
+
       const vObj = vesselMap.get(vType);
       vObj.countByQuarter[f.quarter] = parseDecimal(f.vessel_count, 0);
       vObj.daysByQuarter[f.quarter] = parseDecimal(f.operating_days, 0);
@@ -167,14 +172,17 @@ export async function GET(request, { params }) {
     });
 
     const finalPayoutRatio = parseDecimal(row.dividend_payout_ratio, 0.5);
-
     const parsedCoeff = parseDecimal(row.fleet_adj_coefficient, 1);
     const finalFleetAdj = parsedCoeff > 0 ? parsedCoeff : 1;
-
     const showNavFlag =
       row.show_nav !== null && row.show_nav !== undefined && Number(row.show_nav) === 0
         ? 0
         : 1;
+
+    const rsi14Value =
+      row.rsi_14 !== null && row.rsi_14 !== undefined && !Number.isNaN(Number(row.rsi_14))
+        ? Number(row.rsi_14)
+        : null;
 
     const formattedCompany = {
       foundInDb: true,
@@ -207,6 +215,10 @@ export async function GET(request, { params }) {
       cashAndEquivalents: parseDecimal(row.cash_and_equivalents, 0),
       workingCapital: parseDecimal(row.working_capital, 0),
       scrubbersValue: parseDecimal(row.scrubbers_value, 0),
+      rsi14: rsi14Value,
+      rsi_14: rsi14Value,
+      rsiUpdatedAt: row.rsi_updated_at || null,
+      rsi_updated_at: row.rsi_updated_at || null,
       quarters: activeQuarters,
       vesselTypes: Array.from(vesselMap.values()),
     };
