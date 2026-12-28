@@ -124,8 +124,8 @@ async function getAdminUser() {
   if (!user) return null;
 
   const perms = getUserPermissions(user);
-  // Ajusta si en tu permissions.js el campo de admin se llama distinto (ej. perms.isAdmin)
   const isAdmin =
+    Boolean(user.super) ||
     Boolean(perms?.isAdmin) ||
     String(user.role || "").toLowerCase() === "admin" ||
     Boolean(user.is_admin);
