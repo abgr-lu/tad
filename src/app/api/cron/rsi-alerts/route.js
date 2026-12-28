@@ -2,6 +2,7 @@
 import { NextResponse } from "next/server";
 import { Resend } from "resend";
 import { query } from "@/lib/db";
+import { getUserPermissions } from "@/lib/permissions";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -196,30 +197,22 @@ export async function GET(request) {
       );
     }
 
-    // 1. Obtener destinatarios
+    // 1. Obtener destinatarios (solo usuarios con alerta activada Y permiso de Shipping)
     let recipients = [];
     if (testEmail) {
       recipients = [testEmail];
     } else {
       const usersRes = await query(
-        `SELECT email
+        `SELECT *
          FROM users
          WHERE rsi_alerts_enabled = TRUE
            AND email IS NOT NULL
            AND TRIM(email) <> ''`
       );
       recipients = (usersRes.rows || [])
-        .map((r) => String(r.email).trim().toLowerCase())
+        .filter((u) => Boolean(getUserPermissions(u)?.canAccessShipping))
+        .map((u) => String(u.email).trim().toLowerCase())
         .filter(Boolean);
-    }
-
-    if (recipients.length === 0) {
-      return NextResponse.json({
-        ok: true,
-        sentCount: 0,
-        message: "No hay usuarios con alertas RSI activadas.",
-        durationMs: Date.now() - startedAt,
-      });
     }
 
     // 2. Obtener compañías con RSI calculado (ordenadas de menor a mayor RSI)
