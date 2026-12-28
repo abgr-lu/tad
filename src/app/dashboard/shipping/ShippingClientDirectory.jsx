@@ -30,41 +30,47 @@ function getSegmentAccent(segment = "") {
   if (s.includes("tanker")) {
     return {
       topBar: "via-sky-400",
-      badge: "bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/30 dark:border-sky-400/25",
+      badge:
+        "bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/30 dark:border-sky-400/25",
       dot: "bg-sky-400",
     };
   }
   if (s.includes("bulk")) {
     return {
       topBar: "via-amber-400",
-      badge: "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30 dark:border-amber-400/25",
+      badge:
+        "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30 dark:border-amber-400/25",
       dot: "bg-amber-400",
     };
   }
   if (s.includes("lng") || s.includes("lpg") || s.includes("gas")) {
     return {
       topBar: "via-cyan-400",
-      badge: "bg-cyan-500/10 text-cyan-700 dark:text-cyan-300 border-cyan-500/30 dark:border-cyan-400/25",
+      badge:
+        "bg-cyan-500/10 text-cyan-700 dark:text-cyan-300 border-cyan-500/30 dark:border-cyan-400/25",
       dot: "bg-cyan-400",
     };
   }
   if (s.includes("offshore")) {
     return {
       topBar: "via-emerald-400",
-      badge: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 dark:border-emerald-400/25",
+      badge:
+        "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 dark:border-emerald-400/25",
       dot: "bg-emerald-400",
     };
   }
   if (s.includes("container")) {
     return {
       topBar: "via-indigo-400",
-      badge: "bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/30 dark:border-indigo-400/25",
+      badge:
+        "bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/30 dark:border-indigo-400/25",
       dot: "bg-indigo-400",
     };
   }
   return {
     topBar: "via-blue-400",
-    badge: "bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/30 dark:border-blue-400/25",
+    badge:
+      "bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/30 dark:border-blue-400/25",
     dot: "bg-blue-400",
   };
 }
@@ -90,11 +96,11 @@ function BellIcon({ active = false, className = "w-3.5 h-3.5" }) {
 export default function ShippingClientDirectory({
   initialCompanies = [],
   initialAlerts = {},
+  initialRsiAlertsEnabled = false,
 }) {
   const { lang, t } = useLanguage();
   const D = t.shippingDirectory;
   const isEs = lang === "es";
-
   const [searchQuery, setSearchQuery] = useState("");
   const [showEvEbitdaList, setShowEvEbitdaList] = useState(false);
   const [alertsMap, setAlertsMap] = useState(initialAlerts || {});
@@ -102,6 +108,10 @@ export default function ShippingClientDirectory({
   const [togglingTicker, setTogglingTicker] = useState(null);
   const [bulkLoading, setBulkLoading] = useState(false);
   const [bulkMenuOpen, setBulkMenuOpen] = useState(false);
+  const [rsiAlertEnabled, setRsiAlertEnabled] = useState(
+    Boolean(initialRsiAlertsEnabled)
+  );
+  const [savingRsiAlert, setSavingRsiAlert] = useState(false);
   const bulkMenuRef = useRef(null);
 
   useEffect(() => {
@@ -113,6 +123,28 @@ export default function ShippingClientDirectory({
     document.addEventListener("mousedown", handleOutside);
     return () => document.removeEventListener("mousedown", handleOutside);
   }, []);
+
+  const handleToggleRsiAlert = async () => {
+    if (savingRsiAlert) return;
+    const nextVal = !rsiAlertEnabled;
+    setSavingRsiAlert(true);
+    setRsiAlertEnabled(nextVal);
+    try {
+      const res = await fetch("/api/user/rsi-alert", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled: nextVal }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        setRsiAlertEnabled(!nextVal);
+      }
+    } catch (err) {
+      setRsiAlertEnabled(!nextVal);
+    } finally {
+      setSavingRsiAlert(false);
+    }
+  };
 
   // Tickers elegibles con cobertura SEC
   const eligibleSecTickers = useMemo(() => {
@@ -180,11 +212,9 @@ export default function ShippingClientDirectory({
     e.preventDefault();
     e.stopPropagation();
     if (togglingTicker === tickerUpper || bulkLoading) return;
-
     const currentlySubscribed = Boolean(alertsMap[tickerUpper]?.subscribed);
     const nextEnabled = !currentlySubscribed;
     const modeToUse = preferredModeImportant;
-
     setTogglingTicker(tickerUpper);
 
     // Actualización optimista instantánea
@@ -278,8 +308,7 @@ export default function ShippingClientDirectory({
       <div className="relative rounded-2xl bg-gradient-to-r from-[#07162C] via-[#0B2142] to-[#07162C] border border-blue-400/25 p-5 sm:p-6 shadow-lg">
         {/* Línea superior luminosa */}
         <div className="absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-amber-400/75 to-transparent pointer-events-none" />
-
-        {/* Fila superior: Título compacto a la izquierda + Campanita General + Buscador a la derecha */}
+        {/* Fila superior: Título compacto a la izquierda + Alertas SEC + Alertas RSI + Buscador a la derecha */}
         <div className="relative z-20 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2 mb-1.5">
@@ -305,7 +334,7 @@ export default function ShippingClientDirectory({
             </p>
           </div>
 
-          {/* CONTROLES DERECHA: ALERTA GENERAL SEC + BUSCADOR */}
+          {/* CONTROLES DERECHA: ALERTA GENERAL SEC + ALERTA DIARIA RSI + BUSCADOR */}
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 shrink-0">
             {eligibleSecTickers.length > 0 && (
               <div ref={bulkMenuRef} className="relative">
@@ -324,9 +353,7 @@ export default function ShippingClientDirectory({
                       activeAlertsCount > 0 ? "text-amber-400" : "text-slate-300"
                     }`}
                   />
-                  <span>
-                    {isEs ? "Alertas SEC" : "SEC Alerts"}
-                  </span>
+                  <span>{isEs ? "Alertas SEC" : "SEC Alerts"}</span>
                   <span
                     className={`px-1.5 py-0.5 rounded-md font-mono text-[10px] font-black ${
                       activeAlertsCount > 0
@@ -337,7 +364,6 @@ export default function ShippingClientDirectory({
                     {activeAlertsCount}/{eligibleSecTickers.length}
                   </span>
                 </button>
-
                 {bulkMenuOpen && (
                   <div className="absolute left-0 sm:left-auto sm:right-0 mt-2 w-[min(20rem,calc(100vw-2.5rem))] sm:w-80 rounded-2xl bg-[#09182E] border border-blue-400/35 shadow-[0_20px_50px_rgba(2,12,27,0.88)] p-4 z-50 space-y-3">
                     <div className="border-b border-white/10 pb-2">
@@ -352,7 +378,6 @@ export default function ShippingClientDirectory({
                           : "Enable all at once, then fine-tune individual cards anytime."}
                       </span>
                     </div>
-
                     <div className="space-y-2">
                       <button
                         type="button"
@@ -380,7 +405,6 @@ export default function ShippingClientDirectory({
                           6-K, 20-F, 8-K, 10-Q, 10-K, SC 13D/G
                         </span>
                       </button>
-
                       <button
                         type="button"
                         disabled={bulkLoading}
@@ -410,7 +434,6 @@ export default function ShippingClientDirectory({
                         </span>
                       </button>
                     </div>
-
                     {activeAlertsCount > 0 && (
                       <button
                         type="button"
@@ -431,6 +454,40 @@ export default function ShippingClientDirectory({
                 )}
               </div>
             )}
+
+            {/* ALERTA DIARIA GLOBAL DE RSI (14D) */}
+            <button
+              type="button"
+              disabled={savingRsiAlert}
+              onClick={handleToggleRsiAlert}
+              title={
+                isEs
+                  ? "Recibir un email diario tras el cierre US con el RSI (14D) de todas las navieras"
+                  : "Receive a daily email after US market close with the RSI (14D) for all companies"
+              }
+              className={`w-full sm:w-auto inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl border text-xs font-extrabold uppercase tracking-wider transition-all cursor-pointer ${
+                rsiAlertEnabled
+                  ? "bg-emerald-500/15 border-emerald-400/60 text-emerald-300 hover:bg-emerald-500/25 shadow-[0_0_18px_rgba(52,211,153,0.15)]"
+                  : "bg-slate-800/90 border-blue-400/40 text-slate-200 hover:border-emerald-400/60 hover:text-white"
+              }`}
+            >
+              <BellIcon
+                active={rsiAlertEnabled}
+                className={`w-4 h-4 ${
+                  rsiAlertEnabled ? "text-emerald-400" : "text-slate-300"
+                }`}
+              />
+              <span>{isEs ? "Alertas RSI" : "RSI Alerts"}</span>
+              <span
+                className={`px-1.5 py-0.5 rounded-md font-mono text-[10px] font-black ${
+                  rsiAlertEnabled
+                    ? "bg-emerald-400 text-slate-950"
+                    : "bg-white/10 text-slate-300"
+                }`}
+              >
+                {rsiAlertEnabled ? "ON" : "OFF"}
+              </span>
+            </button>
 
             {/* BUSCADOR DE ALTO CONTRASTE */}
             <div className="w-full sm:w-72 md:w-80 shrink-0">
@@ -483,7 +540,6 @@ export default function ShippingClientDirectory({
           >
             {D.allFilter} ({initialCompanies.length})
           </button>
-
           {availableSegments.map((seg) => {
             const isActive = searchQuery.trim().toLowerCase() === seg.toLowerCase();
             return (
@@ -501,7 +557,6 @@ export default function ShippingClientDirectory({
               </button>
             );
           })}
-
           <button
             type="button"
             onClick={() => setShowEvEbitdaList((prev) => !prev)}
@@ -545,7 +600,6 @@ export default function ShippingClientDirectory({
               ? "Los múltiplos NTM Adj. EV/EBITDA mostrados se calculan con los rates por defecto de cada naviera. Cada usuario puede y debe ajustar estos rates según su propio criterio dentro del modelo de cada compañía y realizar su propia Due Diligence (DD)."
               : "Displayed NTM Adj. EV/EBITDA multiples are calculated using each company's default rates. Every user can and should adjust these rates according to their own criteria inside each company model and conduct their own Due Diligence (DD)."}
           </div>
-
           {/* LISTADO UNA NAVIERA POR LÍNEA */}
           <div className="bg-white dark:bg-[#0A1628] border border-slate-200 dark:border-blue-400/25 rounded-2xl overflow-hidden shadow-lg">
             <div className="grid grid-cols-12 items-center px-4 sm:px-5 py-3 bg-slate-100 dark:bg-[#050E1C] border-b border-slate-200 dark:border-blue-400/20 text-[10px] sm:text-[11px] font-black uppercase tracking-wider text-slate-600 dark:text-slate-300">
@@ -559,7 +613,6 @@ export default function ShippingClientDirectory({
                 EV / EBITDA (NTM)
               </div>
             </div>
-
             <div className="divide-y divide-slate-200 dark:divide-white/10">
               {evEbitdaSortedCompanies.map((company) => {
                 const tickerUpper = String(company.ticker).toUpperCase();
@@ -574,7 +627,6 @@ export default function ShippingClientDirectory({
                   : company.ev_ebitda_neg
                   ? "Neg."
                   : "N/A";
-
                 return (
                   <Link
                     key={`ev-${tickerUpper}`}
@@ -595,7 +647,6 @@ export default function ShippingClientDirectory({
                         {displayName}
                       </span>
                     </div>
-
                     <div className="hidden sm:block sm:col-span-3 min-w-0 pr-2">
                       {company.segment ? (
                         <span
@@ -607,7 +658,6 @@ export default function ShippingClientDirectory({
                         <span className="text-xs text-slate-400">-</span>
                       )}
                     </div>
-
                     <div className="col-span-5 sm:col-span-3 text-right font-mono tabular-nums">
                       <span
                         className={`inline-block text-xs sm:text-sm font-black px-2.5 py-1 rounded-lg border ${
@@ -636,7 +686,6 @@ export default function ShippingClientDirectory({
             const alertInfo = alertsMap[tickerUpper];
             const isAlertActive = Boolean(alertInfo?.subscribed);
             const isBusy = togglingTicker === tickerUpper;
-
             return (
               <Link
                 key={tickerUpper}
@@ -647,14 +696,15 @@ export default function ShippingClientDirectory({
                   className={`absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent ${accent.topBar} to-transparent opacity-60 group-hover:opacity-100 transition-opacity`}
                 />
                 <div className="absolute -right-10 -top-10 w-28 h-28 rounded-full bg-blue-500/0 group-hover:bg-blue-500/10 blur-2xl transition-all duration-300 pointer-events-none" />
-
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-3.5">
-                    <span translate="no" className="notranslate inline-flex items-center gap-1.5 text-xs font-black tracking-wider uppercase px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-[#050E1D] text-blue-700 dark:text-amber-300 border border-blue-200 dark:border-amber-400/30 font-mono shadow-inner shrink-0">
+                    <span
+                      translate="no"
+                      className="notranslate inline-flex items-center gap-1.5 text-xs font-black tracking-wider uppercase px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-[#050E1D] text-blue-700 dark:text-amber-300 border border-blue-200 dark:border-amber-400/30 font-mono shadow-inner shrink-0"
+                    >
                       <span className={`w-1.5 h-1.5 rounded-full ${accent.dot}`} />
                       {tickerUpper}
                     </span>
-
                     <div className="flex items-center gap-1.5 shrink-0">
                       {company.segment && (
                         <span
@@ -663,7 +713,6 @@ export default function ShippingClientDirectory({
                           {company.segment}
                         </span>
                       )}
-
                       {/* CAMPANITA INDIVIDUAL (SOLO SI TIENE COBERTURA SEC) */}
                       {hasSecAlerts && (
                         <button
@@ -700,13 +749,14 @@ export default function ShippingClientDirectory({
                       )}
                     </div>
                   </div>
-
                   {/* Nombre propio de la naviera intacto */}
-                  <h2 translate="no" className="notranslate text-base sm:text-[17px] font-extrabold text-slate-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-amber-300 transition-colors tracking-tight line-clamp-2 leading-snug">
+                  <h2
+                    translate="no"
+                    className="notranslate text-base sm:text-[17px] font-extrabold text-slate-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-amber-300 transition-colors tracking-tight line-clamp-2 leading-snug"
+                  >
                     {displayName}
                   </h2>
                 </div>
-
                 {/* BLOQUE INFERIOR DE COTIZACIÓN + ACCESO AL MODELO */}
                 <div className="pt-4 mt-6 border-t border-slate-100 dark:border-white/10 flex items-center justify-between gap-2">
                   <div className="px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-white/[0.03] border border-slate-200/70 dark:border-white/5 shrink-0">
@@ -717,7 +767,6 @@ export default function ShippingClientDirectory({
                       {formatSharePrice(company.share_price, stockCurrency)}
                     </span>
                   </div>
-
                   <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50 dark:bg-blue-500/10 group-hover:bg-amber-400 text-blue-600 dark:text-blue-300 group-hover:text-slate-950 font-extrabold text-xs transition-all duration-200 shrink-0 whitespace-nowrap">
                     <span>{D.openModel}</span>
                     <span className="transition-transform duration-200 group-hover:translate-x-0.5">

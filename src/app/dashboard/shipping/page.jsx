@@ -38,12 +38,10 @@ function computeDefaultEvEbitda(row, fleetRows, fxMap) {
       : fxMap[lookupCurrency] > 0
       ? fxMap[lookupCurrency]
       : DEFAULT_FX_FALLBACK[lookupCurrency] || 1;
-
   const sharePrice = parseDecimal(row.share_price, 0);
   const dilutedShares = parseDecimal(row.diluted_shares, 0);
   const sharePriceUsd = sharePrice / fxRate;
   const marketCapUsd = sharePriceUsd * dilutedShares;
-
   const quartersList = [];
   const seenQuarters = new Set();
   fleetRows.forEach((f) => {
@@ -75,7 +73,6 @@ function computeDefaultEvEbitda(row, fleetRows, fxMap) {
   const quarterlyDa = parseDecimal(row.da_q, 0);
   const interestQ = parseDecimal(row.interest_q, 0);
   const taxesQ = parseDecimal(row.taxes_q, 0);
-
   const divCols = [
     parseDecimal(row.dividend_q1, 0),
     parseDecimal(row.dividend_q2, 0),
@@ -94,10 +91,8 @@ function computeDefaultEvEbitda(row, fleetRows, fxMap) {
     parseDecimal(row.debt_repaid_q3, 0),
     parseDecimal(row.debt_repaid_q4, 0),
   ];
-
   const dbPolicy = String(row.dividend_policy || "fixed").toLowerCase();
   const dbRatio = parseDecimal(row.dividend_payout_ratio, 0.5);
-
   let rollingDebt = parseDecimal(row.total_debt, 0);
   let rollingCash = parseDecimal(row.cash_and_equivalents, 0);
   let prevQuarterDividendPerShareUsd = parseDecimal(row.dividend_q0, 0);
@@ -115,7 +110,6 @@ function computeDefaultEvEbitda(row, fleetRows, fxMap) {
     const qDebtRepaid = debtCols[idx] ?? 0;
     const fcf = ocf - qCapex;
     const fcfPerShareUsd = dilutedShares > 0 ? fcf / dilutedShares : 0;
-
     let declaredDividendPerShareUsd = 0;
     if (dbPolicy === "payout_eps") {
       declaredDividendPerShareUsd = Math.max(0, epsUsd * dbRatio);
@@ -126,7 +120,6 @@ function computeDefaultEvEbitda(row, fleetRows, fxMap) {
     } else {
       declaredDividendPerShareUsd = divCols[idx] ?? 0;
     }
-
     const paidDividendTotalUsd = prevQuarterDividendPerShareUsd * dilutedShares;
     const endDebt = Math.max(0, rollingDebt - qDebtRepaid);
     rollingDebt = endDebt;
@@ -138,7 +131,6 @@ function computeDefaultEvEbitda(row, fleetRows, fxMap) {
       qDebtRepaid -
       paidDividendTotalUsd;
     prevQuarterDividendPerShareUsd = declaredDividendPerShareUsd;
-
     ntmEbitda += ebitda;
   });
 
@@ -160,7 +152,6 @@ function computeDefaultEvEbitda(row, fleetRows, fxMap) {
 export default async function ShippingDirectoryPage() {
   const cookieStore = await cookies();
   const token = cookieStore.get("session_token")?.value;
-
   if (!token) {
     redirect("/login");
   }
@@ -174,10 +165,8 @@ export default async function ShippingDirectoryPage() {
      LIMIT 1`,
     [token]
   );
-
   const user = userRes.rows?.[0];
   const perms = getUserPermissions(user);
-
   if (!perms.canAccessShipping) {
     redirect("/dashboard");
   }
@@ -206,7 +195,9 @@ export default async function ShippingDirectoryPage() {
          WHERE is_visible = true
          ORDER BY company_ticker ASC, quarter_order ASC, id ASC`
       ),
-      query(`SELECT UPPER(currency_code) AS currency_code, usd_to_currency FROM fx_rates`),
+      query(
+        `SELECT UPPER(currency_code) AS currency_code, usd_to_currency FROM fx_rates`
+      ),
       query(
         `SELECT UPPER(TRIM(ticker)) AS ticker, only_important
          FROM user_company_alerts
@@ -258,6 +249,7 @@ export default async function ShippingDirectoryPage() {
     <ShippingClientDirectory
       initialCompanies={companies}
       initialAlerts={initialAlerts}
+      initialRsiAlertsEnabled={Boolean(user?.rsi_alerts_enabled)}
     />
   );
 }

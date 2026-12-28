@@ -1,36 +1,35 @@
 // src/app/api/user/rsi-alert/route.js
 import { NextResponse } from "next/server";
+import { cookies } from "next/headers";
 import { query } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
-// Sustituye esta función por la forma en que obtienes al usuario logueado en tu proyecto
-async function getCurrentUserEmail(request) {
-  // Ejemplo si lo pasas por cabecera, cookie o helper de sesión:
-  // const session = await getServerSession(authOptions);
-  // return session?.user?.email || null;
-  const { searchParams } = new URL(request.url);
-  return searchParams.get("email") || request.headers.get("x-user-email") || null;
+async function getAuthenticatedUser() {
+  const cookieStore = await cookies();
+  const token = cookieStore.get("session_token")?.value;
+  if (!token) return null;
+
+  const res = await query(
+    `SELECT u.id, u.email, COALESCE(u.rsi_alerts_enabled, FALSE) AS rsi_alerts_enabled
+     FROM users u
+     JOIN sessions s ON u.id = s.user_id
+     WHERE s.session_token = $1
+     LIMIT 1`,
+    [token]
+  );
+  return res.rows?.[0] || null;
 }
 
-export async function GET(request) {
+export async function GET() {
   try {
-    const email = await getCurrentUserEmail(request);
-    if (!email) {
+    const user = await getAuthenticatedUser();
+    if (!user) {
       return NextResponse.json({ error: "No autenticado" }, { status: 401 });
     }
-
-    const res = await query(
-      `SELECT rsi_alerts_enabled FROM users WHERE LOWER(email) = LOWER($1) LIMIT 1`,
-      [email]
-    );
-    if (!res.rows?.length) {
-      return NextResponse.json({ error: "Usuario no encontrado" }, { status: 404 });
-    }
-
     return NextResponse.json({
       ok: true,
-      enabled: Boolean(res.rows[0].rsi_alerts_enabled),
+      enabled: Boolean(user.rsi_alerts_enabled),
     });
   } catch (err) {
     return NextResponse.json({ error: err.message }, { status: 500 });
@@ -39,30 +38,20 @@ export async function GET(request) {
 
 export async function POST(request) {
   try {
-    const body = await request.json().catch(() => ({}));
-    const email = body.email || (await getCurrentUserEmail(request));
-    if (!email) {
+    const user = await getAuthenticatedUser();
+    if (!user) {
       return NextResponse.json({ error: "No autenticado" }, { status: 401 });
     }
 
+    const body = await request.json().catch(() => ({}));
     const enabled = Boolean(body.enabled);
 
-    const res = await query(
-      `UPDATE users
-       SET rsi_alerts_enabled = $1
-       WHERE LOWER(email) = LOWER($2)
-       RETURNING id, email, rsi_alerts_enabled`,
-      [enabled, email]
+    await query(
+      `UPDATE users SET rsi_alerts_enabled = $1 WHERE id = $2`,
+      [enabled, user.id]
     );
 
-    if (!res.rows?.length) {
-      return NextResponse.json({ error: "Usuario no encontrado" }, { status: 404 });
-    }
-
-    return NextResponse.json({
-      ok: true,
-      enabled: Boolean(res.rows[0].rsi_alerts_enabled),
-    });
+    return NextResponse.json({ ok: true, enabled });
   } catch (err) {
     return NextResponse.json({ error: err.message }, { status: 500 });
   }
