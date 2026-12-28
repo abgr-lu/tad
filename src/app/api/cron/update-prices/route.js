@@ -5,25 +5,30 @@ import { query } from "@/lib/db";
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 
-const TICKER_TO_MARKETSTACK = {};
+// Mapeo de tickers de tu DB al símbolo exacto de Marketstack (v2 EOD para europeas)
+const TICKER_TO_MARKETSTACK = {
+  HLAG: "HLAG.DE",
+  MAERSKB: "MAERSK-B.CO",
+};
 
-// Tickers europeos o sin cobertura en Marketstack (se actualizan manualmente en Admin)
-const EXCLUDED_FROM_MARKETSTACK = new Set([
-  "CAPT.OL",
-  "COSH.OL",
+// Tickers europeos confirmados en Marketstack /v2/eod/latest
+const EUROPEAN_EOD_V2_TICKERS = new Set([
   "DIS.MI",
   "DNORD.CO",
   "HAUTO.OL",
-  "HLAG",
-  "MAERSKB",
+  "HLAG.DE",
+  "MAERSK-B.CO",
   "MPCC.OL",
   "WAWI.OL",
 ]);
 
+// Solo estas dos siguen sin cobertura en Marketstack (se actualizan manualmente en Admin)
+const EXCLUDED_FROM_MARKETSTACK = new Set(["CAPT.OL", "COSH.OL"]);
+
 const FX_CURRENCIES = ["EUR", "NOK", "DKK", "GBP", "CAD", "SEK", "AUD"];
 
 function extractValidPrice(item) {
-  const candidates = [item?.close, item?.last, item?.adj_close, item?.open];
+  const candidates = [item?.last, item?.close, item?.adj_close, item?.open];
   for (const val of candidates) {
     const num = Number(val);
     if (Number.isFinite(num) && num > 0) {
@@ -116,7 +121,7 @@ export async function GET(request) {
     }
 
     // =========================================================================
-    // BLOQUE B: CARGA DE TODOS LOS TICKERS ELEGIBLES
+    // BLOQUE B: CARGA Y SEPARACIÓN DE TICKERS (US INTRADAY vs. EU EOD v2)
     // =========================================================================
     const shippingRes = await query(
       `SELECT ticker, currency
@@ -127,40 +132,55 @@ export async function GET(request) {
     mark("tickers_loaded");
 
     const symbolTargets = new Map();
+    const usSymbols = [];
+    const euSymbols = [];
+
     for (const r of shippingRows) {
       const dbTicker = String(r.ticker || "").trim().toUpperCase();
-      if (!dbTicker || dbTicker.includes(".") || EXCLUDED_FROM_MARKETSTACK.has(dbTicker)) {
+      if (!dbTicker || EXCLUDED_FROM_MARKETSTACK.has(dbTicker)) {
         continue;
       }
+
       const msSymbol = (TICKER_TO_MARKETSTACK[dbTicker] || dbTicker).toUpperCase();
       const currency = String(r.currency || "USD").trim().toUpperCase();
+
+      const isEuV2 = EUROPEAN_EOD_V2_TICKERS.has(msSymbol);
+      // Ignoramos otros tickers con punto que no estén en la lista europea confirmada
+      if (!isEuV2 && dbTicker.includes(".")) {
+        continue;
+      }
+
       if (!symbolTargets.has(msSymbol)) {
         symbolTargets.set(msSymbol, []);
+        if (isEuV2) {
+          euSymbols.push(msSymbol);
+        } else {
+          usSymbols.push(msSymbol);
+        }
       }
+
       symbolTargets.get(msSymbol).push({
         dbTicker,
         currency,
       });
     }
 
-    const allSymbols = Array.from(symbolTargets.keys());
     const latestBySymbol = new Map();
     const batchErrors = [];
 
     // =========================================================================
-    // BLOQUE C: CONSULTA ÚNICA EOD/LATEST PARA TODOS LOS TICKERS (<1s)
+    // BLOQUE C1: US TICKERS -> /v1/intraday/latest (1.7s para los 39)
     // =========================================================================
-    if (allSymbols.length > 0) {
-      const symbolsParam = encodeURIComponent(allSymbols.join(","));
-      const eodUrl = `https://api.marketstack.com/v1/eod/latest?access_key=${apiKey}&symbols=${symbolsParam}&limit=100`;
-
+    if (usSymbols.length > 0) {
+      const usParam = encodeURIComponent(usSymbols.join(","));
+      const intradayUrl = `https://api.marketstack.com/v1/intraday/latest?access_key=${apiKey}&symbols=${usParam}&limit=100`;
       try {
-        const eodRes = await fetchWithTimeout(eodUrl, 10000);
-        mark("eod_fetched");
-        if (eodRes.ok) {
-          const eodJson = await eodRes.json();
-          const eodList = Array.isArray(eodJson?.data) ? eodJson.data : [];
-          for (const item of eodList) {
+        const res = await fetchWithTimeout(intradayUrl, 12000);
+        mark("us_intraday_fetched");
+        if (res.ok) {
+          const json = await res.json();
+          const list = Array.isArray(json?.data) ? json.data : [];
+          for (const item of list) {
             const sym = String(item?.symbol || "").trim().toUpperCase();
             const price = extractValidPrice(item);
             if (!sym || price === null) continue;
@@ -171,26 +191,108 @@ export async function GET(request) {
                 price,
                 date: item?.date || null,
                 time: itemTime,
-                source: "eod",
+                source: "intraday_v1",
               });
             }
           }
         } else {
-          const errTxt = await eodRes.text().catch(() => "");
+          const errTxt = await res.text().catch(() => "");
           batchErrors.push({
-            endpoint: "eod/latest",
-            status: eodRes.status,
+            endpoint: "v1/intraday/latest",
+            status: res.status,
             details: errTxt.slice(0, 200),
           });
         }
       } catch (err) {
         batchErrors.push({
-          endpoint: "eod/latest",
+          endpoint: "v1/intraday/latest",
+          error: err.message,
+        });
+      }
+
+      // Fallback automático a /v1/eod/latest solo para US tickers que falten
+      const missingUs = usSymbols.filter((s) => !latestBySymbol.has(s));
+      if (missingUs.length > 0) {
+        const missingParam = encodeURIComponent(missingUs.join(","));
+        const eodUrl = `https://api.marketstack.com/v1/eod/latest?access_key=${apiKey}&symbols=${missingParam}&limit=100`;
+        try {
+          const eodRes = await fetchWithTimeout(eodUrl, 10000);
+          mark("us_eod_fallback_fetched");
+          if (eodRes.ok) {
+            const eodJson = await eodRes.json();
+            const eodList = Array.isArray(eodJson?.data) ? eodJson.data : [];
+            for (const item of eodList) {
+              const sym = String(item?.symbol || "").trim().toUpperCase();
+              const price = extractValidPrice(item);
+              if (!sym || price === null) continue;
+              const itemTime = item?.date ? new Date(item.date).getTime() : 0;
+              const prev = latestBySymbol.get(sym);
+              if (!prev || itemTime >= prev.time) {
+                latestBySymbol.set(sym, {
+                  price,
+                  date: item?.date || null,
+                  time: itemTime,
+                  source: "eod_v1_fallback",
+                });
+              }
+            }
+          }
+        } catch (err) {
+          batchErrors.push({
+            endpoint: "v1/eod/latest (fallback)",
+            error: err.message,
+          });
+        }
+      }
+    }
+
+    // =========================================================================
+    // BLOQUE C2: EUROPEAS -> /v2/eod/latest (7 tickers confirmados)
+    // =========================================================================
+    if (euSymbols.length > 0) {
+      const euParam = encodeURIComponent(euSymbols.join(","));
+      const euUrl = `https://api.marketstack.com/v2/eod/latest?access_key=${apiKey}&symbols=${euParam}`;
+      try {
+        const euRes = await fetchWithTimeout(euUrl, 12000);
+        mark("eu_eod_v2_fetched");
+        if (euRes.ok) {
+          const euJson = await euRes.json();
+          const euList = Array.isArray(euJson?.data) ? euJson.data : [];
+          for (const item of euList) {
+            const sym = String(item?.symbol || "").trim().toUpperCase();
+            const price = extractValidPrice(item);
+            if (!sym || price === null) continue;
+            const itemTime = item?.date ? new Date(item.date).getTime() : 0;
+            const prev = latestBySymbol.get(sym);
+            if (!prev || itemTime >= prev.time) {
+              latestBySymbol.set(sym, {
+                price,
+                date: item?.date || null,
+                time: itemTime,
+                source: "eod_v2_eu",
+              });
+            }
+          }
+        } else {
+          const errTxt = await euRes.text().catch(() => "");
+          batchErrors.push({
+            endpoint: "v2/eod/latest",
+            status: euRes.status,
+            details: errTxt.slice(0, 200),
+          });
+        }
+      } catch (err) {
+        batchErrors.push({
+          endpoint: "v2/eod/latest",
           error: err.message,
         });
       }
     }
 
+    // =========================================================================
+    // BLOQUE D: GUARDADO EN BATCH EN POSTGRESQL
+    // =========================================================================
+    const allSymbols = [...usSymbols, ...euSymbols];
     const updatedShipping = [];
     const missingFromMarketstack = [];
     const shippingBulk = [];
@@ -232,11 +334,12 @@ export async function GET(request) {
         ]
       );
     }
+
     mark("db_updated");
 
     return NextResponse.json({
       ok: true,
-      mode: "eod_all_batch",
+      mode: "intraday_v1_plus_eu_eod_v2",
       durationMs: Date.now() - startedAt,
       timestamp: new Date().toISOString(),
       trace,
