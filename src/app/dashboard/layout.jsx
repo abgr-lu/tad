@@ -103,6 +103,8 @@ export default function DashboardLayout({ children }) {
 
   useEffect(() => {
     setIsMobileMenuOpen(false);
+    // Fuerza que cada nueva página dentro del dashboard arranque desde arriba del todo
+    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
   }, [pathname]);
 
   useEffect(() => {
