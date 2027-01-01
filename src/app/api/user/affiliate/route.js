@@ -64,13 +64,13 @@ export async function GET() {
       return NextResponse.json({ isAffiliate: false }, { status: 200 });
     }
 
-    // 3. Consultas en paralelo: totales, transferencias, desglose mensual, referidos y movimientos
+    // 3. Consultas en paralelo
     const [totalsRes, payoutsRes, monthlyRes, referralsRes, historyRes] =
       await Promise.all([
         query(
           `SELECT
              COUNT(*)::int AS total_uses,
-             COUNT(DISTINCT referred_user_id)::int AS unique_users,
+             COUNT(DISTINCT COALESCE(NULLIF(LOWER(customer_email), ''), NULLIF(LOWER(referred_email), ''), referred_user_id::text))::int AS unique_users,
              COALESCE(SUM(amount_paid), 0)::float AS total_sales,
              COALESCE(SUM(commission_amount), 0)::float AS total_commission
            FROM affiliate_commissions
@@ -99,8 +99,8 @@ export async function GET() {
         ),
         query(
           `SELECT
-             ac.referred_user_id,
-             u.email,
+             COALESCE(u.id::text, LOWER(COALESCE(ac.customer_email, ac.referred_email, ac.id::text))) AS ref_key,
+             COALESCE(u.email, ac.customer_email, ac.referred_email) AS email,
              u.country,
              (
                COALESCE(u.premium, false) = true
@@ -119,11 +119,14 @@ export async function GET() {
              COALESCE(SUM(ac.commission_amount), 0)::float AS commission_total,
              MAX(ac.currency) AS currency
            FROM affiliate_commissions ac
-           LEFT JOIN users u ON u.id = ac.referred_user_id
+           LEFT JOIN users u
+             ON (ac.referred_user_id IS NOT NULL AND u.id = ac.referred_user_id)
+             OR (ac.referred_user_id IS NULL AND ac.customer_email IS NOT NULL AND LOWER(u.email) = LOWER(ac.customer_email))
+             OR (ac.referred_user_id IS NULL AND ac.referred_email IS NOT NULL AND LOWER(u.email) = LOWER(ac.referred_email))
            WHERE ac.affiliate_id = $1
            GROUP BY
-             ac.referred_user_id,
-             u.email,
+             COALESCE(u.id::text, LOWER(COALESCE(ac.customer_email, ac.referred_email, ac.id::text))),
+             COALESCE(u.email, ac.customer_email, ac.referred_email),
              u.country,
              u.premium,
              u.shipping_access,
@@ -139,19 +142,22 @@ export async function GET() {
         query(
           `SELECT
              ac.id,
-             ac.referred_user_id,
-             u.email,
+             COALESCE(u.id::text, LOWER(COALESCE(ac.customer_email, ac.referred_email, ac.id::text))) AS ref_key,
+             COALESCE(u.email, ac.customer_email, ac.referred_email) AS email,
              u.country,
              ac.amount_paid::float AS amount_paid,
              ac.commission_amount::float AS commission_amount,
              ac.currency,
              ac.created_at,
              ROW_NUMBER() OVER (
-               PARTITION BY COALESCE(ac.referred_user_id, ac.id)
+               PARTITION BY COALESCE(u.id::text, LOWER(COALESCE(ac.customer_email, ac.referred_email, ac.id::text)))
                ORDER BY ac.created_at ASC, ac.id ASC
              )::int AS payment_number
            FROM affiliate_commissions ac
-           LEFT JOIN users u ON u.id = ac.referred_user_id
+           LEFT JOIN users u
+             ON (ac.referred_user_id IS NOT NULL AND u.id = ac.referred_user_id)
+             OR (ac.referred_user_id IS NULL AND ac.customer_email IS NOT NULL AND LOWER(u.email) = LOWER(ac.customer_email))
+             OR (ac.referred_user_id IS NULL AND ac.referred_email IS NOT NULL AND LOWER(u.email) = LOWER(ac.referred_email))
            WHERE ac.affiliate_id = $1
            ORDER BY ac.created_at DESC, ac.id DESC`,
           [affiliate.id]
@@ -179,12 +185,12 @@ export async function GET() {
         ? ((currentMonthSales - prevMonthSales) / prevMonthSales) * 100
         : null;
 
-    // Mapa privado de ref_id (REF-01, REF-02...) por referred_user_id sin exponer users.id real
+    // Mapa privado de ref_id (REF-01, REF-02...) sin exponer users.id real
     const refMap = new Map();
     const referralsAll = (referralsRes.rows || []).map((r, idx) => {
       const refId = `REF-${String(idx + 1).padStart(2, "0")}`;
-      if (r.referred_user_id !== null && r.referred_user_id !== undefined) {
-        refMap.set(Number(r.referred_user_id), refId);
+      if (r.ref_key) {
+        refMap.set(String(r.ref_key), refId);
       }
       return {
         ref_id: refId,
@@ -207,11 +213,7 @@ export async function GET() {
 
     // Histórico detallado de cada pago individual (primera compra vs renovación)
     const history = (historyRes.rows || []).map((h, idx) => {
-      const uid =
-        h.referred_user_id !== null && h.referred_user_id !== undefined
-          ? Number(h.referred_user_id)
-          : null;
-      const refId = (uid !== null && refMap.get(uid)) || `REF-H${idx + 1}`;
+      const refId = (h.ref_key && refMap.get(String(h.ref_key))) || `REF-H${idx + 1}`;
       const paymentNumber = Number(h.payment_number || 1);
       return {
         id: h.id,
