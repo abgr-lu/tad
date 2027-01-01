@@ -104,6 +104,9 @@ export async function GET() {
              u.country,
              (
                COALESCE(u.premium, false) = true
+               OR COALESCE(u.shipping_access, false) = true
+               OR COALESCE(u.mining_access, false) = true
+               OR COALESCE(u.excel_access, false) = true
                OR (u.subscription_ends_at IS NOT NULL AND u.subscription_ends_at > NOW())
                OR (u.shipping_expires_at IS NOT NULL AND u.shipping_expires_at > NOW())
                OR (u.mining_expires_at IS NOT NULL AND u.mining_expires_at > NOW())
@@ -123,6 +126,9 @@ export async function GET() {
              u.email,
              u.country,
              u.premium,
+             u.shipping_access,
+             u.mining_access,
+             u.excel_access,
              u.subscription_ends_at,
              u.shipping_expires_at,
              u.mining_expires_at,
