@@ -10,13 +10,11 @@ export async function GET() {
   try {
     const cookieStore = await cookies();
     const token = cookieStore.get("session_token")?.value;
-
     if (!token) {
       return NextResponse.json({ error: "No authenticated session" }, { status: 401 });
     }
 
-    // 1. AUTO-LIMPIEZA EN BASE DE DATOS:
-    // Si la fecha de expiración ya venció (<= NOW()), desactivamos el check automáticamente
+    // 1. AUTO-LIMPIEZA EN BASE DE DATOS
     await query(
       `UPDATE users u
        SET
@@ -37,7 +35,7 @@ export async function GET() {
       [token]
     );
 
-    // 2. Consulta con los nombres reales de las columnas de expiración (*_expires_at)
+    // 2. Consulta incluyendo is_affiliate desde la tabla affiliates
     const sql = `
       SELECT 
         u.id,
@@ -56,23 +54,25 @@ export async function GET() {
         u.mining_access,
         u.mining_expires_at,
         u.excel_access,
-        u.excel_expires_at
+        u.excel_expires_at,
+        EXISTS (
+          SELECT 1
+          FROM affiliates a
+          WHERE a.user_id = u.id AND a.is_active = true
+        ) AS is_affiliate
       FROM users u
       JOIN sessions s ON u.id = s.user_id
       WHERE s.session_token = $1
       LIMIT 1
     `;
-
     const res = await query(sql, [token]);
     const user = res.rows?.[0];
-
     if (!user) {
       return NextResponse.json({ error: "User not found" }, { status: 404 });
     }
 
     // 3. Evaluamos permisos con la lógica centralizada de doble condición
     const perms = getUserPermissions(user);
-
     return NextResponse.json({
       id: user.id,
       name: user.name,
@@ -81,11 +81,11 @@ export async function GET() {
       country: user.country,
       super: Boolean(user.super),
       trial_ends_at: user.trial_ends_at,
-      // Booleanos calculados en el servidor listos para el menú lateral y candados
       hasShipping: perms.canAccessShipping,
       hasMining: perms.canAccessMining,
       hasExcel: perms.canDownloadExcel,
       isTrialActive: perms.isTrialActive,
+      isAffiliate: Boolean(user.is_affiliate),
     });
   } catch (error) {
     console.error("Error en GET /api/user:", error);
