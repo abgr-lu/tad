@@ -16,10 +16,8 @@ function maskEmail(email, fallbackIdx) {
   let maskedLocal = "***";
   if (local.length <= 2) {
     maskedLocal = `${local[0] || "*"}***`;
-  } else if (local.length <= 4) {
-    maskedLocal = `${local.slice(0, 2)}***${local.slice(-1)}`;
   } else {
-    maskedLocal = `${local.slice(0, 2)}***${local.slice(-2)}`;
+    maskedLocal = `${local.slice(0, 2)}***${local.slice(-1)}`;
   }
 
   return `${maskedLocal}@${domain}`;
@@ -66,56 +64,93 @@ export async function GET() {
       return NextResponse.json({ isAffiliate: false }, { status: 200 });
     }
 
-    // 3. Consultas en paralelo: totales, transferencias, desglose mensual y referidos
-    const [totalsRes, payoutsRes, monthlyRes, referralsRes] = await Promise.all([
-      query(
-        `SELECT
-           COUNT(*)::int AS total_uses,
-           COUNT(DISTINCT referred_user_id)::int AS unique_users,
-           COALESCE(SUM(amount_paid), 0)::float AS total_sales,
-           COALESCE(SUM(commission_amount), 0)::float AS total_commission
-         FROM affiliate_commissions
-         WHERE affiliate_id = $1`,
-        [affiliate.id]
-      ),
-      query(
-        `SELECT id, amount::float AS amount, currency, note, paid_at
-         FROM affiliate_payouts
-         WHERE affiliate_id = $1
-         ORDER BY paid_at DESC, id DESC`,
-        [affiliate.id]
-      ),
-      query(
-        `SELECT
-           TO_CHAR(DATE_TRUNC('month', created_at), 'YYYY-MM') AS month,
-           COUNT(*)::int AS uses,
-           COALESCE(SUM(amount_paid), 0)::float AS sales_total,
-           COALESCE(SUM(commission_amount), 0)::float AS commission_total,
-           MAX(currency) AS currency
-         FROM affiliate_commissions
-         WHERE affiliate_id = $1
-         GROUP BY DATE_TRUNC('month', created_at)
-         ORDER BY DATE_TRUNC('month', created_at) DESC`,
-        [affiliate.id]
-      ),
-      query(
-        `SELECT
-           u.email,
-           u.country,
-           MIN(ac.created_at) AS first_purchase_at,
-           MAX(ac.created_at) AS last_purchase_at,
-           COUNT(*)::int AS payments_count,
-           COALESCE(SUM(ac.amount_paid), 0)::float AS sales_total,
-           COALESCE(SUM(ac.commission_amount), 0)::float AS commission_total,
-           MAX(ac.currency) AS currency
-         FROM affiliate_commissions ac
-         LEFT JOIN users u ON u.id = ac.referred_user_id
-         WHERE ac.affiliate_id = $1
-         GROUP BY ac.referred_user_id, u.email, u.country
-         ORDER BY MIN(ac.created_at) ASC`,
-        [affiliate.id]
-      ),
-    ]);
+    // 3. Consultas en paralelo: totales, transferencias, desglose mensual, referidos y movimientos
+    const [totalsRes, payoutsRes, monthlyRes, referralsRes, historyRes] =
+      await Promise.all([
+        query(
+          `SELECT
+             COUNT(*)::int AS total_uses,
+             COUNT(DISTINCT referred_user_id)::int AS unique_users,
+             COALESCE(SUM(amount_paid), 0)::float AS total_sales,
+             COALESCE(SUM(commission_amount), 0)::float AS total_commission
+           FROM affiliate_commissions
+           WHERE affiliate_id = $1`,
+          [affiliate.id]
+        ),
+        query(
+          `SELECT id, amount::float AS amount, currency, note, paid_at
+           FROM affiliate_payouts
+           WHERE affiliate_id = $1
+           ORDER BY paid_at DESC, id DESC`,
+          [affiliate.id]
+        ),
+        query(
+          `SELECT
+             TO_CHAR(DATE_TRUNC('month', created_at), 'YYYY-MM') AS month,
+             COUNT(*)::int AS uses,
+             COALESCE(SUM(amount_paid), 0)::float AS sales_total,
+             COALESCE(SUM(commission_amount), 0)::float AS commission_total,
+             MAX(currency) AS currency
+           FROM affiliate_commissions
+           WHERE affiliate_id = $1
+           GROUP BY DATE_TRUNC('month', created_at)
+           ORDER BY DATE_TRUNC('month', created_at) DESC`,
+          [affiliate.id]
+        ),
+        query(
+          `SELECT
+             ac.referred_user_id,
+             u.email,
+             u.country,
+             (
+               COALESCE(u.premium, false) = true
+               OR (u.subscription_ends_at IS NOT NULL AND u.subscription_ends_at > NOW())
+               OR (u.shipping_expires_at IS NOT NULL AND u.shipping_expires_at > NOW())
+               OR (u.mining_expires_at IS NOT NULL AND u.mining_expires_at > NOW())
+               OR (u.excel_expires_at IS NOT NULL AND u.excel_expires_at > NOW())
+             ) AS is_active_subscriber,
+             MIN(ac.created_at) AS first_purchase_at,
+             MAX(ac.created_at) AS last_purchase_at,
+             COUNT(*)::int AS payments_count,
+             COALESCE(SUM(ac.amount_paid), 0)::float AS sales_total,
+             COALESCE(SUM(ac.commission_amount), 0)::float AS commission_total,
+             MAX(ac.currency) AS currency
+           FROM affiliate_commissions ac
+           LEFT JOIN users u ON u.id = ac.referred_user_id
+           WHERE ac.affiliate_id = $1
+           GROUP BY
+             ac.referred_user_id,
+             u.email,
+             u.country,
+             u.premium,
+             u.subscription_ends_at,
+             u.shipping_expires_at,
+             u.mining_expires_at,
+             u.excel_expires_at
+           ORDER BY MIN(ac.created_at) ASC`,
+          [affiliate.id]
+        ),
+        query(
+          `SELECT
+             ac.id,
+             ac.referred_user_id,
+             u.email,
+             u.country,
+             ac.amount_paid::float AS amount_paid,
+             ac.commission_amount::float AS commission_amount,
+             ac.currency,
+             ac.created_at,
+             ROW_NUMBER() OVER (
+               PARTITION BY COALESCE(ac.referred_user_id, ac.id)
+               ORDER BY ac.created_at ASC, ac.id ASC
+             )::int AS payment_number
+           FROM affiliate_commissions ac
+           LEFT JOIN users u ON u.id = ac.referred_user_id
+           WHERE ac.affiliate_id = $1
+           ORDER BY ac.created_at DESC, ac.id DESC`,
+          [affiliate.id]
+        ),
+      ]);
 
     const tRow = totalsRes.rows?.[0] || {};
     const payouts = payoutsRes.rows || [];
@@ -130,7 +165,7 @@ export async function GET() {
     const pendingCommission = Math.max(0, totalCommission - paidCommission);
     const avgTicket = totalUses > 0 ? totalSales / totalUses : 0;
 
-    // Variación mes actual vs anterior (usando el desglose mensual ordenado DESC)
+    // Variación mes actual vs anterior
     const currentMonthSales = Number(monthly[0]?.sales_total || 0);
     const prevMonthSales = Number(monthly[1]?.sales_total || 0);
     const momChangePct =
@@ -138,20 +173,53 @@ export async function GET() {
         ? ((currentMonthSales - prevMonthSales) / prevMonthSales) * 100
         : null;
 
-    // Código secuencial privado solo para los referidos de este afiliado (sin exponer users.id)
-    const referrals = (referralsRes.rows || [])
-      .map((r, idx) => ({
-        ref_id: `REF-${String(idx + 1).padStart(2, "0")}`,
+    // Mapa privado de ref_id (REF-01, REF-02...) por referred_user_id sin exponer users.id real
+    const refMap = new Map();
+    const referralsAll = (referralsRes.rows || []).map((r, idx) => {
+      const refId = `REF-${String(idx + 1).padStart(2, "0")}`;
+      if (r.referred_user_id !== null && r.referred_user_id !== undefined) {
+        refMap.set(Number(r.referred_user_id), refId);
+      }
+      return {
+        ref_id: refId,
         email_masked: maskEmail(r.email, idx + 1),
         country: r.country || null,
+        is_active: Boolean(r.is_active_subscriber),
         first_purchase_at: r.first_purchase_at,
         last_purchase_at: r.last_purchase_at,
         payments_count: Number(r.payments_count || 0),
         sales_total: Number(r.sales_total || 0),
         commission_total: Number(r.commission_total || 0),
         currency: r.currency || "USD",
-      }))
+      };
+    });
+
+    // Referidos activos (para la pestaña de Usuarios Activos)
+    const activeReferrals = [...referralsAll]
+      .filter((r) => r.is_active)
       .reverse();
+
+    // Histórico detallado de cada pago individual (primera compra vs renovación)
+    const history = (historyRes.rows || []).map((h, idx) => {
+      const uid =
+        h.referred_user_id !== null && h.referred_user_id !== undefined
+          ? Number(h.referred_user_id)
+          : null;
+      const refId = (uid !== null && refMap.get(uid)) || `REF-H${idx + 1}`;
+      const paymentNumber = Number(h.payment_number || 1);
+      return {
+        id: h.id,
+        ref_id: refId,
+        email_masked: maskEmail(h.email, idx + 1),
+        country: h.country || null,
+        type: paymentNumber > 1 ? "renewal" : "first",
+        payment_number: paymentNumber,
+        amount_paid: Number(h.amount_paid || 0),
+        commission_amount: Number(h.commission_amount || 0),
+        currency: h.currency || "USD",
+        created_at: h.created_at,
+      };
+    });
 
     return NextResponse.json({
       isAffiliate: true,
@@ -163,7 +231,8 @@ export async function GET() {
       },
       totals: {
         total_uses: totalUses,
-        unique_users: Number(tRow.unique_users || referrals.length),
+        unique_users: Number(tRow.unique_users || referralsAll.length),
+        active_users: activeReferrals.length,
         avg_ticket: avgTicket,
         total_sales: totalSales,
         total_commission: totalCommission,
@@ -172,7 +241,8 @@ export async function GET() {
         mom_change_pct: momChangePct,
       },
       monthly,
-      referrals,
+      referrals: activeReferrals,
+      history,
       payouts,
     });
   } catch (error) {

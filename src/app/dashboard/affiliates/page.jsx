@@ -37,8 +37,9 @@ export default function AffiliatesPage() {
   const [loading, setLoading] = useState(true);
   const [copiedCode, setCopiedCode] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
-  const [activeTab, setActiveTab] = useState("overview"); // "overview" | "referrals" | "payouts"
+  const [activeTab, setActiveTab] = useState("overview"); // "overview" | "referrals" | "history" | "payouts"
   const [searchTerm, setSearchTerm] = useState("");
+  const [historyFilter, setHistoryFilter] = useState("all"); // "all" | "first" | "renewal"
 
   useEffect(() => {
     fetch("/api/user/affiliate")
@@ -84,10 +85,7 @@ export default function AffiliatesPage() {
   }, [affiliateData]);
 
   const maxSalesInChart = useMemo(() => {
-    return Math.max(
-      1,
-      ...chartMonths.map((m) => Number(m.sales_total || 0))
-    );
+    return Math.max(1, ...chartMonths.map((m) => Number(m.sales_total || 0)));
   }, [chartMonths]);
 
   const filteredReferrals = useMemo(() => {
@@ -101,6 +99,20 @@ export default function AffiliatesPage() {
         String(r.country || "").toLowerCase().includes(q)
     );
   }, [affiliateData, searchTerm]);
+
+  const filteredHistory = useMemo(() => {
+    const list = affiliateData?.history || [];
+    const q = searchTerm.trim().toLowerCase();
+    return list.filter((h) => {
+      if (historyFilter !== "all" && h.type !== historyFilter) return false;
+      if (!q) return true;
+      return (
+        String(h.email_masked || "").toLowerCase().includes(q) ||
+        String(h.ref_id || "").toLowerCase().includes(q) ||
+        String(h.country || "").toLowerCase().includes(q)
+      );
+    });
+  }, [affiliateData, searchTerm, historyFilter]);
 
   if (loading) {
     return (
@@ -213,8 +225,8 @@ export default function AffiliatesPage() {
             <span className="text-2xl font-black font-mono text-slate-900 dark:text-white tabular-nums">
               {totals.total_uses || 0}
             </span>
-            <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
-              {totals.unique_users || 0} {isEs ? "referidos" : "referrals"}
+            <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-300">
+              {totals.active_users || 0} {isEs ? "activos" : "active"}
             </span>
           </div>
         </div>
@@ -292,7 +304,11 @@ export default function AffiliatesPage() {
           { key: "overview", label: isEs ? "Resumen y Gráfica" : "Overview & Chart" },
           {
             key: "referrals",
-            label: `${isEs ? "Usuarios referidos" : "Referred users"} (${(affiliateData.referrals || []).length})`,
+            label: `${isEs ? "Usuarios activos" : "Active users"} (${(affiliateData.referrals || []).length})`,
+          },
+          {
+            key: "history",
+            label: `${isEs ? "Histórico de pagos" : "Payment history"} (${(affiliateData.history || []).length})`,
           },
           {
             key: "payouts",
@@ -314,10 +330,9 @@ export default function AffiliatesPage() {
         ))}
       </div>
 
-      {/* CONTENIDO DE PESTAÑAS */}
+      {/* PESTAÑA 1: RESUMEN Y GRÁFICA */}
       {activeTab === "overview" && (
         <div className="space-y-6">
-          {/* GRÁFICA DE BARRAS: VENTAS VS COMISIÓN */}
           <div className="bg-white dark:bg-[#0B192E] border border-slate-200 dark:border-white/10 rounded-2xl p-5 sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
               <h3 className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-white">
@@ -371,7 +386,6 @@ export default function AffiliatesPage() {
             )}
           </div>
 
-          {/* TABLA MENSUAL */}
           <div className="bg-white dark:bg-[#0B192E] border border-slate-200 dark:border-white/10 rounded-2xl p-5 sm:p-6">
             <h4 className="text-[10px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-3">
               {A.monthlyTitle || (isEs ? "Comisiones generadas por mes" : "Commissions earned by month")}
@@ -417,17 +431,18 @@ export default function AffiliatesPage() {
         </div>
       )}
 
+      {/* PESTAÑA 2: USUARIOS ACTIVOS */}
       {activeTab === "referrals" && (
         <div className="bg-white dark:bg-[#0B192E] border border-slate-200 dark:border-white/10 rounded-2xl p-5 sm:p-6 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h3 className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-white">
-                {isEs ? "Usuarios registrados con tu código" : "Users registered with your code"}
+                {isEs ? "Usuarios activos con tu código" : "Active users with your code"}
               </h3>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                 {isEs
-                  ? "Los correos se muestran parcialmente enmascarados para cumplir con la normativa de protección de datos (RGPD)."
-                  : "Emails are partially masked to comply with data privacy regulations (GDPR)."}
+                  ? "Solo se muestran los referidos con suscripción activa actualmente. Los correos están enmascarados (RGPD)."
+                  : "Only referrals with an active subscription are shown here. Emails are masked (GDPR)."}
               </p>
             </div>
             <input
@@ -457,8 +472,8 @@ export default function AffiliatesPage() {
                   <tr>
                     <td colSpan={7} className="py-8 px-4 text-center text-xs text-slate-500 dark:text-slate-400">
                       {isEs
-                        ? "No hay usuarios referidos que coincidan."
-                        : "No matching referred users found."}
+                        ? "No hay usuarios activos que coincidan."
+                        : "No matching active users found."}
                     </td>
                   </tr>
                 ) : (
@@ -468,7 +483,10 @@ export default function AffiliatesPage() {
                         {r.ref_id}
                       </td>
                       <td className="py-3 px-4 font-mono text-slate-900 dark:text-white">
-                        {r.email_masked}
+                        <span className="inline-flex items-center gap-2">
+                          <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
+                          <span>{r.email_masked}</span>
+                        </span>
                       </td>
                       <td className="py-3 px-4 text-slate-600 dark:text-slate-400">
                         {r.country || "—"}
@@ -494,11 +512,119 @@ export default function AffiliatesPage() {
         </div>
       )}
 
+      {/* PESTAÑA 3: HISTÓRICO DE PAGOS (UN MOVIMIENTO POR LÍNEA) */}
+      {activeTab === "history" && (
+        <div className="bg-white dark:bg-[#0B192E] border border-slate-200 dark:border-white/10 rounded-2xl p-5 sm:p-6 space-y-4">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div>
+              <h3 className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-white">
+                {isEs ? "Histórico completo de movimientos" : "Full payment history"}
+              </h3>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                {isEs
+                  ? "Cada línea corresponde a un cobro individual realizado con tu código, tanto primeras compras como renovaciones."
+                  : "Each row represents an individual charge made with your code, including first purchases and renewals."}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {[
+                { key: "all", label: isEs ? "Todos" : "All" },
+                { key: "first", label: isEs ? "Primeras compras" : "First purchases" },
+                { key: "renewal", label: isEs ? "Renovaciones" : "Renewals" },
+              ].map((f) => (
+                <button
+                  key={f.key}
+                  type="button"
+                  onClick={() => setHistoryFilter(f.key)}
+                  className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider cursor-pointer transition-all ${
+                    historyFilter === f.key
+                      ? "bg-slate-900 dark:bg-white text-white dark:text-slate-950"
+                      : "bg-slate-100 dark:bg-white/5 text-slate-600 dark:text-slate-300"
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+              <input
+                type="text"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder={isEs ? "Buscar ref o email..." : "Search ref or email..."}
+                className="w-full sm:w-48 bg-slate-50 dark:bg-[#050E1C] border border-slate-300 dark:border-white/15 rounded-xl px-3 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-emerald-400"
+              />
+            </div>
+          </div>
+
+          <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-white/10">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="bg-slate-100 dark:bg-[#050E1C] border-b border-slate-200 dark:border-white/10 text-[10px] font-black uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                  <th className="py-3 px-4">{A.date || (isEs ? "Fecha" : "Date")}</th>
+                  <th className="py-3 px-4">Ref</th>
+                  <th className="py-3 px-4">Email</th>
+                  <th className="py-3 px-4">{isEs ? "Tipo" : "Type"}</th>
+                  <th className="py-3 px-4 text-right">{isEs ? "Importe" : "Amount"}</th>
+                  <th className="py-3 px-4 text-right">{A.commission || (isEs ? "Comisión" : "Commission")}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200 dark:divide-white/10">
+                {filteredHistory.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="py-8 px-4 text-center text-xs text-slate-500 dark:text-slate-400">
+                      {isEs
+                        ? "No hay movimientos que coincidan con el filtro."
+                        : "No payments match the selected filter."}
+                    </td>
+                  </tr>
+                ) : (
+                  filteredHistory.map((h) => (
+                    <tr key={h.id} className="hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-colors">
+                      <td className="py-3 px-4 font-mono text-slate-600 dark:text-slate-300">
+                        {h.created_at ? String(h.created_at).slice(0, 10) : "—"}
+                      </td>
+                      <td className="py-3 px-4 font-mono font-bold text-slate-600 dark:text-slate-300">
+                        {h.ref_id}
+                      </td>
+                      <td className="py-3 px-4 font-mono text-slate-900 dark:text-white">
+                        {h.email_masked}
+                      </td>
+                      <td className="py-3 px-4">
+                        {h.type === "renewal" ? (
+                          <span className="inline-block text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-blue-500/15 text-blue-600 dark:text-blue-300">
+                            {isEs ? "Renovación" : "Renewal"} #{h.payment_number}
+                          </span>
+                        ) : (
+                          <span className="inline-block text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+                            {isEs ? "Primera compra" : "First purchase"}
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-3 px-4 text-right font-mono text-slate-700 dark:text-slate-200">
+                        {formatMoney(h.amount_paid, h.currency)}
+                      </td>
+                      <td className="py-3 px-4 text-right font-mono font-black text-emerald-700 dark:text-emerald-300">
+                        {formatMoney(h.commission_amount, h.currency)}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* PESTAÑA 4: TRANSFERENCIAS RECIBIDAS */}
       {activeTab === "payouts" && (
-        <div className="bg-white dark:bg-[#0B192E] border border-slate-200 dark:border-white/10 rounded-2xl p-5 sm:p-6">
-          <h4 className="text-[10px] font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400 mb-3">
+        <div className="bg-white dark:bg-[#0B192E] border border-slate-200 dark:border-white/10 rounded-2xl p-5 sm:p-6 space-y-4">
+          <h4 className="text-[10px] font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
             {A.payoutsTitle || (isEs ? "Transferencias recibidas" : "Payouts received")}
           </h4>
+          <div className="rounded-xl bg-amber-500/10 border border-amber-400/30 px-4 py-3 text-xs text-amber-800 dark:text-amber-200">
+            {isEs
+              ? "Nota: Los pagos (payouts) se realizarán cuando el saldo pendiente de comisiones supere los $100."
+              : "Note: Payouts are issued once your pending commission balance exceeds $100."}
+          </div>
           <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-white/10">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
